@@ -117,7 +117,7 @@ def _estado_completo():
 
 # ---------------------------------------------------------------- eventos
 @socketio.on('connect')
-def on_connect():
+def on_connect(auth=None):         # ← adiciona auth=None
     print('[socket] cliente conectado')
     emit('sync_inicial', _estado_completo())
 
@@ -276,6 +276,12 @@ def on_restaurar_backup(data, ack=None):
             ack({'ok': False, 'mensagem': str(e)})
         emit('erro', {'mensagem': f'Erro ao restaurar backup: {e}',
                       'contexto': 'restaurar_backup'})
+
+
+
+with app.app_context():
+    db.create_all()
+    seed_inicial()
 
 
 # ---------------------------------------------------------------- arranque
