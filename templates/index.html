@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Vendas e registro - TODA BONITA</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">💇 CABELOS E REGISTRO - TODA BONITA</div>
+  <div class="info">Hoje: <span id="infoHoje">0 itens · 0,000 kg</span></div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn ativo" data-tab="vender">🛒 Vender</button>
+  <button class="tab-btn" data-tab="estoque">📦 Estoque</button>
+  <button class="tab-btn" data-tab="historico">📋 Histórico</button>
+</nav>
+
+<main>
+  <!-- ============ ABA VENDER ============ -->
+  <div id="tab-vender" class="tab-conteudo ativo">
+
+    <!-- TELA 1 -->
+    <section id="tela1" class="tela ativa">
+      <h2>1. Escolha o <span class="destaque">tipo de cabelo</span></h2>
+      <div class="grid-materiais" id="gridMateriais"></div>
+    </section>
+
+    <!-- TELA 2 -->
+    <section id="tela2" class="tela">
+      <button class="voltar" onclick="mostrarTela(1)">← Voltar</button>
+      <h2>2. Escolha o <span class="destaque">comprimento</span> — <span id="nomeMaterialTela2"></span></h2>
+      <div class="grid-tamanhos" id="gridTamanhos"></div>
+    </section>
+
+    <!-- TELA 3 -->
+    <section id="tela3" class="tela">
+      <button class="voltar" onclick="mostrarTela(2)">← Voltar</button>
+      <h2>3. Quantidade em <span class="destaque">gramas</span></h2>
+
+      <div class="resumo-produto">
+        <div class="info">
+          <div class="mat" id="rMat">—</div>
+          <div class="tam" id="rTam">—</div>
+        </div>
+        <div class="valor">
+          <span id="rComprimento">0</span>
+          <small>cm</small>
+        </div>
+      </div>
+
+      <label class="label-qtd" for="qtdGramas">Quantidade (g)</label>
+      <input type="number" id="qtdGramas" class="input-qtd" placeholder="0" min="0" step="1" inputmode="numeric">
+
+      <div class="atalhos">
+        <button onclick="addGramas(50)">+50g</button>
+        <button onclick="addGramas(100)">+100g</button>
+        <button onclick="addGramas(250)">+250g</button>
+        <button onclick="addGramas(500)">+500g</button>
+        <button onclick="addGramas(1000)">+1kg</button>
+      </div>
+
+      <div class="conversao">
+        <div>
+          <div class="lbl">Equivale a</div>
+          <div class="big"><span id="rKg">0,000</span> kg</div>
+        </div>
+        <div style="text-align:right">
+          <div class="lbl">Estoque atual</div>
+          <div class="estoque-atual" id="rEstoqueAtual">— kg</div>
+        </div>
+      </div>
+
+      <button class="btn-add btn-proximo" id="btnProximo" onclick="irParaPagamento()" disabled>Próximo →</button>
+    </section>
+
+    <!-- TELA 4 - PAGAMENTO -->
+    <section id="tela4" class="tela">
+      <button class="voltar" onclick="mostrarTela(3)">← Voltar</button>
+      <h2>4. Forma de <span class="destaque">pagamento</span></h2>
+      <div class="grid-pagamento" id="gridPagamento"></div>
+    </section>
+
+        <!-- ===== NOVA: TELA 4B - COMPOSIÇÃO ===== -->
+    <section id="tela4b" class="tela">
+      <button class="voltar" onclick="mostrarTela(4)">← Voltar</button>
+      <h2>4b. Divida entre <span class="destaque">formas de pagamento</span></h2>
+
+      <div class="resumo-produto">
+        <div class="info">
+          <div class="mat" id="rMat4b">—</div>
+          <div class="tam" id="rTam4b">—</div>
+        </div>
+        <div class="valor">
+          <span id="rComprimento4b">0</span>
+          <small>cm</small>
+        </div>
+      </div>
+
+      <p class="dica-imposto" style="text-align:left;margin-bottom:14px">
+        💡 Distribua o valor entre os métodos. A <strong>soma deve ser 100%</strong>.
+      </p>
+
+      <div class="grid-composicao" id="gridComposicao"></div>
+
+      <div class="resumo-composicao">
+        <div class="item-resumo">
+          <span class="lbl">Soma</span>
+          <span class="val" id="somaComposicao">0%</span>
+        </div>
+        <div class="item-resumo">
+          <span class="lbl">Taxa efetiva</span>
+          <span class="val" id="taxaComposicao">0%</span>
+        </div>
+      </div>
+
+      <button class="btn-add btn-proximo" id="btnConfirmarComposicao" onclick="confirmarComposicao()" disabled>Confirmar →</button>
+    </section>
+
+    <!-- TELA 5 - VALOR DA VENDA -->
+    <section id="tela5" class="tela">
+      <button class="voltar" onclick="mostrarTela(4)">← Voltar</button>
+      <h2>5. Valor da <span class="destaque">venda</span></h2>
+
+      <div class="resumo-produto">
+        <div class="info">
+          <div class="mat" id="rMat5">—</div>
+          <div class="tam" id="rTam5">—</div>
+        </div>
+        <div class="valor">
+          <span id="rKg5">0,000</span>
+          <small>kg</small>
+        </div>
+      </div>
+
+      <div class="resumo-produto" style="margin-top:-8px">
+        <div class="info">
+          <div class="mat" id="rMetodo5" style="font-size:.9rem;color:#6a4c93">—</div>
+        </div>
+        <div class="valor" style="font-size:1rem;color:#888">
+          Taxa: <span id="rTaxa5">0%</span>
+        </div>
+      </div>
+
+      <label class="label-qtd" for="valorVendaInput">Valor cobrado do cliente (R$)</label>
+      <input type="number" id="valorVendaInput" class="input-valor" placeholder="0,00" min="0" step="0.01" inputmode="decimal">
+
+      <label class="label-qtd" for="taxaImpostoVendaInput" style="margin-top:14px">Imposto desta venda (%)</label>
+      <input type="number" id="taxaImpostoVendaInput" class="input-imposto-venda" placeholder="0" min="0" max="100" step="0.01" inputmode="decimal">
+      <div class="dica-imposto">💡 A taxa abaixo é aplicada <strong>somente a esta venda</strong>. Vendas anteriores não são afetadas.</div>
+
+      <div class="breakdown" id="breakdown"></div>
+
+      <button class="btn-add" id="btnRegistrar" onclick="registrarVenda()" disabled>✓ Registrar venda</button>
+    </section>
+
+  </div>
+
+  <!-- ============ ABA ESTOQUE ============ -->
+  <div id="tab-estoque" class="tab-conteudo">
+    <div class="topo-estoque">
+      <div class="cards-totais">
+        <div class="total-estoque">
+          📦 Estoque total: <strong id="totalEstoqueKg">0,000 kg</strong>
+        </div>
+        <div class="total-estoque valor">
+          💰 Valor de custo total: <strong id="totalEstoqueValor">R$ 0,00</strong>
+        </div>
+      </div>
+      <div class="acoes-estoque">
+        <button class="btn-editar" id="btnEditar" onclick="toggleEdicaoEstoque()">🔒 Editar estoque</button>
+        <button class="btn-salvar" id="btnSalvarEstoque" onclick="salvarEstoque()" style="display:none">💾 Salvar</button>
+      </div>
+    </div>
+
+    <div class="dica-edicao" id="dicaEdicao">
+      💡 <strong>Dica:</strong> cada célula mostra o comprimento, a quantidade em kg, o <strong>custo por kg</strong> e o <strong>valor de custo total</strong> daquela combinação (kg × custo). Ao registrar uma venda, o estoque baixa automaticamente e o lucro é calculado com base no custo vigente.
+    </div>
+
+    <div id="estoqueConteudo"></div>
+    
+     <!-- ===== BACKUP / RESTAURAÇÃO ===== -->
+    <div class="bloco-backup">
+      <div class="bloco-backup-info">
+        <div class="bloco-backup-titulo">💾 Backup e restauração</div>
+        <div class="bloco-backup-status" id="backupStatus">Carregando…</div>
+      </div>
+      <div class="bloco-backup-acoes">
+        <button class="btn-backup" onclick="fazerBackup()">⬇ Fazer backup</button>
+        <button class="btn-restaurar" onclick="abrirRestauracao()">⬆ Restaurar</button>
+        <input type="file" id="inputRestaurar" accept=".json,application/json"
+               style="display:none" onchange="restaurarBackup(this)">
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============ ABA HISTÓRICO ============ -->
+  <div id="tab-historico" class="tab-conteudo">
+    <h2>📋 Histórico de vendas</h2>
+
+    <div class="aviso-backup">
+      💾 <strong>Importante:</strong> os dados ficam salvos no navegador deste computador. Exporte o Excel regularmente como backup — se o navegador for limpo ou o PC formatado, os registros são perdidos.
+    </div>
+
+    <div class="filtros">
+      <button class="filtro ativo" data-per="hoje" onclick="mudarPeriodo('hoje')">Hoje</button>
+      <button class="filtro" data-per="semana" onclick="mudarPeriodo('semana')">7 dias</button>
+      <button class="filtro" data-per="mes" onclick="mudarPeriodo('mes')">30 dias</button>
+      <button class="filtro" data-per="tudo" onclick="mudarPeriodo('tudo')">Tudo</button>
+    </div>
+
+    <div class="resumo-historico" id="resumoHistorico">
+      <div class="item-res"><span class="lbl">Vendas</span><span class="val" id="hQtd">0</span></div>
+      <div class="item-res"><span class="lbl">Total kg</span><span class="val" id="hKg">0,000</span></div>
+      <div class="item-res"><span class="lbl">Faturamento bruto</span><span class="val" id="hBruto">R$ 0,00</span></div>
+      <div class="item-res"><span class="lbl">Custo total</span><span class="val vermelho" id="hCusto">R$ 0,00</span></div>
+      <div class="item-res"><span class="lbl">Impostos</span><span class="val vermelho" id="hImposto">R$ 0,00</span></div>
+      <div class="item-res"><span class="lbl">Lucro líquido</span><span class="val verde" id="hLucro">R$ 0,00</span></div>
+    </div>
+
+    <div id="historicoConteudo"></div>
+
+    <button class="btn-exp-grande" onclick="exportarExcelPeriodoAtual()">⬇ Exportar Excel do período</button>
+  </div>
+</main>
+
+<!-- ============ PAINEL DE VENDAS DE HOJE ============ -->
+<div class="painel-carrinho" id="painelCarrinho">
+  <div class="topo">
+    <div class="titulo" id="tituloPainel">🧾 Vendas de hoje (<span id="qtdHoje">0</span>)</div>
+    <div class="acoes">
+      <button class="btn-exp" onclick="exportarExcel('hoje')">⬇ Excel</button>
+      <button class="btn-min" id="btnMin" onclick="toggleMinimizarPainel()" title="Minimizar / Expandir">
+        <span id="txtMin">Minimizar</span>
+        <span class="seta">▼</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="corpo-painel">
+    <div id="listaHoje">
+      <div class="vazio-msg">Nenhuma venda registrada hoje.</div>
+    </div>
+    <div class="rodape-total">
+      <span class="l">Total do dia</span>
+      <span class="r" style="text-align:right">
+        <span id="totalHojeKg" style="color:#ffd166">0,000 kg</span>
+        <span class="lbl-lucro">Lucro</span>
+        <span class="lucro" id="totalHojeLucro">R$ 0,00</span>
+        <span class="lbl-lucro" style="margin-top:4px">Impostos</span>
+        <span id="totalHojeImposto" style="font-size:.85rem;color:#ffb4b4;font-weight:800">R$ 0,00</span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="static/js/main.js"></script>
+</body>
+</html>
