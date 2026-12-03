@@ -31,7 +31,7 @@ export async function renderPainelHoje() {
             <div class="lucro ${lucroCls}">R$ ${fmtRS(lucro)}</div>
             <div class="kg">${fmtKg(v.kg)} kg${v.valorBruto ? ' · R$ ' + fmtRS(v.valorBruto) : ''}</div>
           </div>
-          <button class="x" onclick="removerVenda(${v.id})" title="Remover venda">✕</button>
+          <button class="x" onclick="removerVenda('${v.id}')" title="Remover venda">✕</button>
         </div>
       `;
     }).join('');
