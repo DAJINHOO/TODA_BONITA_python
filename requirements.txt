@@ -1,2 +1,5 @@
 Flask
 gunicorn
+flask
+flask-socketio
+flask-sqlalchemy

@@ -11,10 +11,10 @@ export function getDB() {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = e => {
         const db = e.target.result;
-        if (!db.objectStoreNames.contains('vendas')) {
-          const s = db.createObjectStore('vendas', { keyPath: 'id', autoIncrement: true });
-          s.createIndex('data', 'data');
-        }
+if (!db.objectStoreNames.contains('vendas')) {
+  const s = db.createObjectStore('vendas', { keyPath: 'id' });  // sem autoIncrement
+  s.createIndex('data', 'data');
+}
         if (!db.objectStoreNames.contains('estoque')) {
           db.createObjectStore('estoque', { keyPath: 'chave' });
         }

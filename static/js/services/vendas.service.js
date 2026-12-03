@@ -6,7 +6,8 @@ import { TAMANHOS, METODOS_PAGAMENTO } from '../config.js';
 import { calcularTotais, calcularTaxaComposta, descricaoComposicao } from './calculos.js';
 import { getTaxaImpostoDaVenda, setUltimaTaxaImposto } from './imposto.js';
 import { getEstoque, ajustarEstoque } from '../db/estoque.repo.js';
-import { dbAdd, dbGet, dbDelete } from '../db/indexeddb.js';
+import { dbPut, dbGet, dbDelete } from '../db/indexeddb.js';   // ← dbAdd → dbPut
+import { socket } from '../socket.js';                          // ← NOVO
 import { num2, fmtKg } from '../utils/format.js';
 import { renderPainelHoje, atualizarInfoHoje } from '../ui/painel.js';
 import { mostrarTela } from '../ui/navegacao.js';
@@ -50,6 +51,7 @@ export async function registrarVenda() {
   });
 
   const venda = {
+    id: crypto.randomUUID(),          // ← NOVO — chave única global (não auto-increment)
     data: Date.now(),
     materialId: state.materialSel.id,
     material: state.materialSel.nome,
@@ -77,8 +79,13 @@ export async function registrarVenda() {
     lucro: calc.lucro
   };
 
-  await dbAdd('vendas', venda);
+  // 1) Escrita local otimista (UI responde já)
+  await dbPut('vendas', venda);
   await ajustarEstoque(state.materialSel.id, state.tamanhoSel, -kg);
+
+  // 2) Envia ao servidor (fonte de verdade).
+  //    O servidor confirma via broadcast 'venda_registrada' e reconcilia o estoque.
+  socket.emit('registrar_venda', venda);
 
   setUltimaTaxaImposto(taxaImposto);
 
@@ -97,8 +104,12 @@ export async function removerVenda(id) {
   if (!venda) return;
   if (!confirm(`Remover esta venda?\n\n${venda.material} — ${venda.tamanho}\n${fmtKg(venda.kg)} kg\n\nO estoque será devolvido.`)) return;
 
+  // 1) Escrita local otimista
   await dbDelete('vendas', id);
   await ajustarEstoque(venda.materialId, venda.tamanhoIdx, venda.kg);
+
+  // 2) Propaga ao servidor (que vai fazer broadcast 'venda_removida')
+  socket.emit('remover_venda', { id });
 
   await renderPainelHoje();
   await atualizarInfoHoje();

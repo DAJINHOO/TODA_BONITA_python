@@ -1,6 +1,7 @@
 /* =========================================================
    UI — aba Estoque
    ========================================================= */
+import { socket } from '../socket.js';
 import { state } from '../state.js';
 import { PRODUTOS, SENHA_ADMIN } from '../config.js';
 import { estoqueChave, getAllEstoqueMap, setEstoque } from '../db/estoque.repo.js';
@@ -124,5 +125,17 @@ export async function salvarEstoque() {
   document.getElementById('btnEditar').textContent = '🔒 Editar estoque';
   document.getElementById('btnSalvarEstoque').style.display = 'none';
   await renderEstoque();
+  const itens = Object.keys(celulas).map(k => ({
+    chave: k,
+    materialId: celulas[k].mat,
+    tamanhoIdx: celulas[k].tam,
+    kg: celulas[k].kg || 0,
+    custo: celulas[k].custo || 0
+  }));
+  socket.emit('salvar_estoque', { itens });
+
+
+
+
   alert('✅ Estoque atualizado com sucesso!');
 }

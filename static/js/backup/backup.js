@@ -1,6 +1,7 @@
 /* =========================================================
    BACKUP — exportar/restaurar via JSON
    ========================================================= */
+import { socket } from '../socket.js';
 import { dbGetAll, getDB } from '../db/indexeddb.js';
 import { BACKUP_APP, BACKUP_VERSION, LS_BACKUP_KEY } from '../config.js';
 
@@ -69,11 +70,19 @@ export async function fazerBackup() {
     try { localStorage.setItem(LS_BACKUP_KEY, Date.now().toString()); } catch (e) {}
     atualizarStatusBackup();
 
-    alert(`✅ Backup realizado com sucesso!\n\n` +
-          `Vendas: ${vendas.length}\n` +
-          `Itens de estoque: ${estoque.length}\n\n` +
-          `Arquivo: ${nomeArquivo}\n\n` +
-          `Guarde em local seguro (pendrive, nuvem, e-mail).`);
+        socket.emit('restaurar_backup', {
+      vendas: backup.data.vendas,
+      estoque: backup.data.estoque
+    }, (res) => {
+      if (res && res.ok) {
+        alert(`✅ Backup restaurado e sincronizado com o servidor!\n\n` +
+              `Vendas: ${qtdVendas}\nItens de estoque: ${qtdEstoque}\n\nRecarregando...`);
+      } else {
+        alert('⚠️ Backup restaurado LOCALMENTE, mas houve erro no servidor:\n'
+            + (res?.mensagem || 'sem resposta'));
+      }
+      location.reload();
+    });
   } catch (err) {
     console.error(err);
     alert('❌ Erro ao gerar backup:\n' + err.message);
@@ -138,6 +147,13 @@ export async function restaurarBackup(input) {
           `Vendas restauradas: ${qtdVendas}\n` +
           `Itens de estoque: ${qtdEstoque}\n\n` +
           `Recarregando o sistema...`);
+
+    socket.emit('restaurar_backup', {
+      vendas: backup.data.vendas,
+      estoque: backup.data.estoque
+    });
+
+
     location.reload();
   } catch (err) {
     console.error(err);
