@@ -3,3 +3,6 @@ gunicorn
 flask
 flask-socketio
 flask-sqlalchemy
+gevent
+gevent-websocket
+packaging

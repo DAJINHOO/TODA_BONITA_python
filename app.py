@@ -23,7 +23,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///toda_bonita.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
-socketio = SocketIO(app, async_mode='threading')
+socketio = SocketIO(app)
 
 from auth import instalar_auth
 socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes = instalar_auth(app, socketio)
