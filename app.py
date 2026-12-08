@@ -1,27 +1,32 @@
 """
 Servidor Flask + WebSocket para o sistema TODA BONITA.
-
-Handlers WebSocket:
-  - connect            → envia sync_inicial (produtos + estoque + vendas)
-  - registrar_venda    → INSERT venda + decrementa estoque + broadcast
-  - remover_venda      → DELETE venda + devolve estoque + broadcast
-  - salvar_estoque     → UPDATE em bloco (admin) + broadcast
-  - restaurar_backup   → TRUNCATE + INSERT em bloco + broadcast
 """
 import os
 import uuid
-from flask import Flask, send_file, jsonify
+from pathlib import Path
+from flask import Flask, send_file
 from flask_socketio import SocketIO, emit
 from models import db, Produto, Estoque, Venda
 from seed import seed_inicial
 
+# Carrega automaticamente o .env antes de iniciar a autenticação
+env_path = Path(__file__).resolve().parent / '.env'
+if env_path.is_file():
+    for linha in env_path.read_text(encoding='utf-8').splitlines():
+        linha = linha.strip()
+        if linha and not linha.startswith('#') and '=' in linha:
+            k, v = linha.split('=', 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
 app = Flask(__name__, static_folder='static', static_url_path='')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///toda_bonita.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SECRET_KEY'] = 'troque-esta-chave-em-producao'
 
 db.init_app(app)
-socketio = SocketIO(app, cors_allowed_origins='*', async_mode='threading')
+socketio = SocketIO(app, async_mode='threading')
+
+from auth import instalar_auth
+socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes = instalar_auth(app, socketio)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -29,8 +34,8 @@ socketio = SocketIO(app, cors_allowed_origins='*', async_mode='threading')
 def index():
     """Procura index.html em static/ e, se não houver, na raiz."""
     candidatos = [
-        os.path.join(app.static_folder, 'index.html'),   # static/index.html
-        os.path.join(app.root_path, 'index.html'),        # ./index.html
+        os.path.join(app.static_folder, 'index.html'),
+        os.path.join(app.root_path, 'index.html'),
     ]
     for caminho in candidatos:
         if os.path.isfile(caminho):
@@ -38,24 +43,9 @@ def index():
     return (
         "<h1>index.html não encontrado</h1>"
         "<p>Coloca o ficheiro em <code>static/index.html</code> "
-        "ou na raiz do projeto (ao lado do <code>app.py</code>).</p>"
-        "<p>Diagnóstico: <a href='/debug'>/debug</a></p>", 404
+        "ou na raiz do projeto (ao lado do <code>app.py</code>).</p>",
+        404
     )
-
-
-@app.route('/debug')
-def debug():
-    """Diagnóstico — remove esta rota depois de resolveres o problema."""
-    static = app.static_folder
-    return jsonify({
-        'cwd':              os.getcwd(),
-        'root_path':        app.root_path,
-        'static_folder':    static,
-        'static_existe':    os.path.isdir(static),
-        'ficheiros_em_static': sorted(os.listdir(static)) if os.path.isdir(static) else None,
-        'index_em_static':  os.path.isfile(os.path.join(static, 'index.html')),
-        'index_na_raiz':    os.path.isfile(os.path.join(app.root_path, 'index.html')),
-    })
 
 
 # ---------------------------------------------------------------- helpers
@@ -117,25 +107,31 @@ def _estado_completo():
 
 # ---------------------------------------------------------------- eventos
 @socketio.on('connect')
-def on_connect(auth=None):         # ← adiciona auth=None
+def on_connect(auth=None):
+    if not aceitar_conexao(auth):
+        return False
     print('[socket] cliente conectado')
     emit('sync_inicial', _estado_completo())
 
 
 @socketio.on('disconnect')
-def on_disconnect():
+def on_disconnect(reason=None):
+    desligar_conexao()
     print('[socket] cliente desconectado')
 
 
 @socketio.on('registrar_venda')
+@socket_guard(admin=False)
 def on_registrar_venda(data):
     erro = _validar_venda(data)
     if erro:
         emit('erro', {'mensagem': erro, 'contexto': 'registrar_venda'})
-        return
+        return {'ok': False, 'mensagem': 'Dados inválidos.'}
 
     try:
         existente = db.session.get(Venda, data['id'])
+        if existente:
+            return {'ok': False, 'mensagem': 'Venda já registrada. Atualize a tela antes de tentar novamente.'}
         venda = _venda_para_modelo(data)
         db.session.merge(venda)
 
@@ -146,34 +142,37 @@ def on_registrar_venda(data):
                           material_id=data['materialId'],
                           tamanho_idx=data['tamanhoIdx'], kg=0, custo=0)
             db.session.add(est)
-        if not existente:
-            est.kg -= data['kg']
+        est.kg -= data['kg']
 
         db.session.commit()
 
+        limpar_conexoes()
         emit('venda_registrada',
              {'venda': venda.to_dict(),
               'estoqueAtualizado': est.to_dict()},
              broadcast=True, include_self=True)
+        return {'ok': True, 'venda': venda.to_dict(), 'estoqueAtualizado': est.to_dict()}
     except Exception as e:
         db.session.rollback()
         print(f'[erro registrar_venda] {e}')
         emit('erro', {'mensagem': f'Erro ao gravar venda: {e}',
                       'contexto': 'registrar_venda'})
+        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
 
 
 @socketio.on('remover_venda')
+@socket_guard(admin=True)
 def on_remover_venda(data):
     vid = (data or {}).get('id')
     if not vid:
         emit('erro', {'mensagem': 'id em falta', 'contexto': 'remover_venda'})
-        return
+        return {'ok': False, 'mensagem': 'Dados inválidos.'}
 
     try:
         venda = db.session.get(Venda, vid)
         if venda is None:
             emit('erro', {'mensagem': 'venda não encontrada', 'contexto': 'remover_venda'})
-            return
+            return {'ok': False, 'mensagem': 'Venda não encontrada.'}
 
         chave = f"{venda.material_id}_{venda.tamanho_idx}"
         est = db.session.get(Estoque, chave)
@@ -183,22 +182,26 @@ def on_remover_venda(data):
         db.session.delete(venda)
         db.session.commit()
 
+        limpar_conexoes()
         emit('venda_removida',
              {'id': vid, 'estoqueAtualizado': est.to_dict() if est else None},
              broadcast=True, include_self=True)
+        return {'ok': True, 'estoqueAtualizado': est.to_dict() if est else None}
     except Exception as e:
         db.session.rollback()
         print(f'[erro remover_venda] {e}')
         emit('erro', {'mensagem': f'Erro ao remover venda: {e}',
                       'contexto': 'remover_venda'})
+        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
 
 
 @socketio.on('salvar_estoque')
+@socket_guard(admin=True)
 def on_salvar_estoque(data):
     itens = (data or {}).get('itens') or []
     if not isinstance(itens, list):
         emit('erro', {'mensagem': 'itens inválidos', 'contexto': 'salvar_estoque'})
-        return
+        return {'ok': False, 'mensagem': 'Dados inválidos.'}
 
     try:
         for item in itens:
@@ -225,17 +228,21 @@ def on_salvar_estoque(data):
             if e:
                 atualizados.append(e.to_dict())
 
+        limpar_conexoes()
         emit('estoque_atualizado', {'itens': atualizados},
              broadcast=True, include_self=True)
+        return {'ok': True, 'itens': atualizados}
     except Exception as e:
         db.session.rollback()
         print(f'[erro salvar_estoque] {e}')
         emit('erro', {'mensagem': f'Erro ao salvar estoque: {e}',
                       'contexto': 'salvar_estoque'})
+        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
 
 
 @socketio.on('restaurar_backup')
-def on_restaurar_backup(data, ack=None):
+@socket_guard(admin=True)
+def on_restaurar_backup(data):
     try:
         vendas = (data or {}).get('vendas') or []
         estoque = (data or {}).get('estoque') or []
@@ -265,18 +272,22 @@ def on_restaurar_backup(data, ack=None):
 
         db.session.commit()
 
+        limpar_conexoes()
         socketio.emit('sync_inicial', _estado_completo())
-
-        if ack:
-            ack({'ok': True})
+        return {'ok': True}
     except Exception as e:
         db.session.rollback()
         print(f'[erro restaurar_backup] {e}')
-        if ack:
-            ack({'ok': False, 'mensagem': str(e)})
         emit('erro', {'mensagem': f'Erro ao restaurar backup: {e}',
                       'contexto': 'restaurar_backup'})
+        return {'ok': False, 'mensagem': 'Não foi possível restaurar o backup.'}
 
+
+@socketio.on('obter_backup')
+@socket_guard(admin=True)
+def on_obter_backup(data):
+    estado = _estado_completo()
+    return {'ok': True, 'vendas': estado['vendas'], 'estoque': estado['estoque']}
 
 
 with app.app_context():
@@ -290,5 +301,4 @@ if __name__ == '__main__':
         db.create_all()
         seed_inicial()
     print('\n=== Abre no browser: http://localhost:5000/ ===')
-    print('=== Diagnóstico:    http://localhost:5000/debug ===\n')
-    socketio.run(app, host='0.0.0.0', port=5000, debug=True, allow_unsafe_werkzeug=True)
+    socketio.run(app, host='127.0.0.1', port=5000, debug=False, allow_unsafe_werkzeug=True)

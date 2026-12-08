@@ -1,3 +1,4 @@
+import { ehAdmin, enviarEvento } from '../auth.js';
 /* =========================================================
    SERVIÇO — registrar e remover vendas
    ========================================================= */
@@ -79,13 +80,9 @@ export async function registrarVenda() {
     lucro: calc.lucro
   };
 
-  // 1) Escrita local otimista (UI responde já)
-  await dbPut('vendas', venda);
-  await ajustarEstoque(state.materialSel.id, state.tamanhoSel, -kg);
-
-  // 2) Envia ao servidor (fonte de verdade).
-  //    O servidor confirma via broadcast 'venda_registrada' e reconcilia o estoque.
-  socket.emit('registrar_venda', venda);
+  try {
+    await enviarEvento('registrar_venda', venda);
+  } catch (e) { alert(e.message); return; }
 
   setUltimaTaxaImposto(taxaImposto);
 
@@ -100,16 +97,14 @@ export async function registrarVenda() {
 }
 
 export async function removerVenda(id) {
+  if (!ehAdmin()) return;
   const venda = await dbGet('vendas', id);
   if (!venda) return;
   if (!confirm(`Remover esta venda?\n\n${venda.material} — ${venda.tamanho}\n${fmtKg(venda.kg)} kg\n\nO estoque será devolvido.`)) return;
 
-  // 1) Escrita local otimista
-  await dbDelete('vendas', id);
-  await ajustarEstoque(venda.materialId, venda.tamanhoIdx, venda.kg);
-
-  // 2) Propaga ao servidor (que vai fazer broadcast 'venda_removida')
-  socket.emit('remover_venda', { id });
+  try {
+    await enviarEvento('remover_venda', { id });
+  } catch (e) { alert(e.message); return; }
 
   await renderPainelHoje();
   await atualizarInfoHoje();

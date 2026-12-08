@@ -1,4 +1,1 @@
-/* =========================================================
-   SOCKET — instância única partilhada
-   ========================================================= */
-export const socket = io();
+export const socket = io({ autoConnect: false });

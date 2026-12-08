@@ -4,8 +4,10 @@
 
 env/
 .env/
+.env
 *.pyc
 __pycache__/
+
 
 instance/
 

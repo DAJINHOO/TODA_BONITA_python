@@ -11,7 +11,11 @@
 
 <header>
   <div class="brand">💇 CABELOS E REGISTRO - TODA BONITA</div>
-  <div class="info">Hoje: <span id="infoHoje">0 itens · 0,000 kg</span></div>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <div class="info">Hoje: <span id="infoHoje">0 itens · 0,000 kg</span></div>
+    <span id="usuarioAtual" style="font-size:.8rem;font-weight:700;opacity:.9"></span>
+    <button id="btnSair" style="padding:6px 12px;border-radius:20px;border:0;background:rgba(255,255,255,.2);color:#fff;font-weight:800;font-size:.78rem;cursor:pointer">Sair</button>
+  </div>
 </header>
 
 <nav class="tabs">
@@ -85,7 +89,7 @@
       <div class="grid-pagamento" id="gridPagamento"></div>
     </section>
 
-        <!-- ===== NOVA: TELA 4B - COMPOSIÇÃO ===== -->
+    <!-- TELA 4B - COMPOSIÇÃO -->
     <section id="tela4b" class="tela">
       <button class="voltar" onclick="mostrarTela(4)">← Voltar</button>
       <h2>4b. Divida entre <span class="destaque">formas de pagamento</span></h2>
@@ -171,7 +175,7 @@
           💰 Valor de custo total: <strong id="totalEstoqueValor">R$ 0,00</strong>
         </div>
       </div>
-      <div class="acoes-estoque">
+      <div class="acoes-estoque" data-admin>
         <button class="btn-editar" id="btnEditar" onclick="toggleEdicaoEstoque()">🔒 Editar estoque</button>
         <button class="btn-salvar" id="btnSalvarEstoque" onclick="salvarEstoque()" style="display:none">💾 Salvar</button>
       </div>
@@ -183,8 +187,8 @@
 
     <div id="estoqueConteudo"></div>
     
-     <!-- ===== BACKUP / RESTAURAÇÃO ===== -->
-    <div class="bloco-backup">
+    <!-- ===== BACKUP / RESTAURAÇÃO ===== -->
+    <div class="bloco-backup" data-admin>
       <div class="bloco-backup-info">
         <div class="bloco-backup-titulo">💾 Backup e restauração</div>
         <div class="bloco-backup-status" id="backupStatus">Carregando…</div>
@@ -204,7 +208,7 @@
     <h2>📋 Histórico de vendas</h2>
 
     <div class="aviso-backup">
-      💾 <strong>Importante:</strong> os dados ficam salvos no navegador deste computador. Exporte o Excel regularmente como backup — se o navegador for limpo ou o PC formatado, os registros são perdidos.
+      💾 <strong>Importante:</strong> os dados ficam salvos no servidor e sincronizados com o navegador. Exporte o Excel regularmente como backup.
     </div>
 
     <div class="filtros">
@@ -259,7 +263,6 @@
   </div>
 </div>
 
-<!-- DEPOIS (index.html em static/, .js em static/js/) -->
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <script type="module" src="/js/main.js"></script>
 </body>

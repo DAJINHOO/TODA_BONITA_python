@@ -8,10 +8,10 @@ db = SQLAlchemy()
 
 class Produto(db.Model):
     __tablename__ = 'produtos'
-    id            = db.Column(db.Integer, primary_key=True)   # mesmo id do config.js
+    id            = db.Column(db.Integer, primary_key=True)
     nome          = db.Column(db.String(100), nullable=False)
     emoji         = db.Column(db.String(16))
-    comprimentos  = db.Column(db.JSON, nullable=False)        # [45,55,65,75]
+    comprimentos  = db.Column(db.JSON, nullable=False)
 
     def to_dict(self):
         return {'id': self.id, 'nome': self.nome,
@@ -50,7 +50,7 @@ class Venda(db.Model):
     metodo_pagamento_nome      = db.Column(db.String(50))
     metodo_pagamento_descricao = db.Column(db.String(200))
     taxa_percentual            = db.Column(db.Float)
-    composicao                 = db.Column(db.JSON)           # {'pix':50,'credito':50} ou null
+    composicao                 = db.Column(db.JSON)
     taxa_imposto_percentual    = db.Column(db.Float)
     imposto_valor              = db.Column(db.Float)
     valor_bruto                = db.Column(db.Float)
@@ -74,3 +74,19 @@ class Venda(db.Model):
             'valorBruto': self.valor_bruto, 'taxaValor': self.taxa_valor,
             'valorLiquido': self.valor_liquido, 'lucro': self.lucro
         }
+
+
+class Usuario(db.Model):
+    __tablename__ = 'usuarios'
+    id         = db.Column(db.Integer, primary_key=True)
+    login      = db.Column(db.String(80), unique=True, nullable=False)
+    senha_hash = db.Column(db.String(255), nullable=False)
+    perfil     = db.Column(db.String(20), nullable=False)
+    ativo      = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class SessaoLogin(db.Model):
+    __tablename__ = 'sessoes_login'
+    token      = db.Column(db.String(64), primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('usuarios.id'), nullable=False)
+    expira     = db.Column(db.BigInteger, nullable=False)

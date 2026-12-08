@@ -1,13 +1,15 @@
+import { ehAdmin, enviarEvento } from '../auth.js';
 /* =========================================================
    UI — aba Estoque
    ========================================================= */
 import { socket } from '../socket.js';
 import { state } from '../state.js';
-import { PRODUTOS, SENHA_ADMIN } from '../config.js';
+import { PRODUTOS } from '../config.js';
 import { estoqueChave, getAllEstoqueMap, setEstoque } from '../db/estoque.repo.js';
 import { fmtKg, fmtRS, num2 } from '../utils/format.js';
 
 export function toggleEdicaoEstoque() {
+  if (!ehAdmin()) return;
   if (state.modoEdicaoEstoque) {
     state.modoEdicaoEstoque = false;
     document.getElementById('btnEditar').textContent = '🔒 Editar estoque';
@@ -15,9 +17,6 @@ export function toggleEdicaoEstoque() {
     renderEstoque();
     return;
   }
-  const senha = prompt('🔒 Digite a senha de administrador:');
-  if (senha === null) return;
-  if (senha !== SENHA_ADMIN) { alert('❌ Senha incorreta.'); return; }
   state.modoEdicaoEstoque = true;
   document.getElementById('btnEditar').textContent = '✖ Cancelar edição';
   document.getElementById('btnSalvarEstoque').style.display = 'inline-block';
@@ -101,6 +100,7 @@ export async function renderEstoque() {
 }
 
 export async function salvarEstoque() {
+  if (!ehAdmin()) return;
   const inputsKg = document.querySelectorAll('.input-estoque');
   const inputsCusto = document.querySelectorAll('.input-custo');
 
@@ -116,15 +116,6 @@ export async function salvarEstoque() {
     celulas[k].custo = parseFloat(inp.value) || 0;
   });
 
-  for (const k in celulas) {
-    const c = celulas[k];
-    await setEstoque(c.mat, c.tam, c.kg || 0, c.custo || 0);
-  }
-
-  state.modoEdicaoEstoque = false;
-  document.getElementById('btnEditar').textContent = '🔒 Editar estoque';
-  document.getElementById('btnSalvarEstoque').style.display = 'none';
-  await renderEstoque();
   const itens = Object.keys(celulas).map(k => ({
     chave: k,
     materialId: celulas[k].mat,
@@ -132,10 +123,12 @@ export async function salvarEstoque() {
     kg: celulas[k].kg || 0,
     custo: celulas[k].custo || 0
   }));
-  socket.emit('salvar_estoque', { itens });
-
-
-
-
-  alert('✅ Estoque atualizado com sucesso!');
+  try {
+    await enviarEvento('salvar_estoque', { itens });
+    state.modoEdicaoEstoque = false;
+    document.getElementById('btnEditar').textContent = '🔒 Editar estoque';
+    document.getElementById('btnSalvarEstoque').style.display = 'none';
+    await renderEstoque();
+    alert('✅ Estoque atualizado no servidor.');
+  } catch (e) { alert(e.message); }
 }

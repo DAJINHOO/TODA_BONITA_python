@@ -1,3 +1,4 @@
+import { ehAdmin, enviarEvento } from '../auth.js';
 /* =========================================================
    BACKUP — exportar/restaurar via JSON
    ========================================================= */
@@ -36,11 +37,9 @@ export function atualizarStatusBackup() {
 }
 
 export async function fazerBackup() {
+  if (!ehAdmin()) return;
   try {
-    const [vendas, estoque] = await Promise.all([
-      dbGetAll('vendas'),
-      dbGetAll('estoque')
-    ]);
+    const { vendas, estoque } = await enviarEvento('obter_backup', {});
 
     const backup = {
       app: BACKUP_APP,
@@ -70,19 +69,7 @@ export async function fazerBackup() {
     try { localStorage.setItem(LS_BACKUP_KEY, Date.now().toString()); } catch (e) {}
     atualizarStatusBackup();
 
-        socket.emit('restaurar_backup', {
-      vendas: backup.data.vendas,
-      estoque: backup.data.estoque
-    }, (res) => {
-      if (res && res.ok) {
-        alert(`✅ Backup restaurado e sincronizado com o servidor!\n\n` +
-              `Vendas: ${qtdVendas}\nItens de estoque: ${qtdEstoque}\n\nRecarregando...`);
-      } else {
-        alert('⚠️ Backup restaurado LOCALMENTE, mas houve erro no servidor:\n'
-            + (res?.mensagem || 'sem resposta'));
-      }
-      location.reload();
-    });
+    alert('✅ Backup gerado a partir dos dados do servidor.');
   } catch (err) {
     console.error(err);
     alert('❌ Erro ao gerar backup:\n' + err.message);
@@ -90,10 +77,12 @@ export async function fazerBackup() {
 }
 
 export function abrirRestauracao() {
+  if (!ehAdmin()) return;
   document.getElementById('inputRestaurar').click();
 }
 
 export async function restaurarBackup(input) {
+  if (!ehAdmin()) return;
   const arquivo = input.files && input.files[0];
   input.value = '';
   if (!arquivo) return;
@@ -142,17 +131,11 @@ export async function restaurarBackup(input) {
   if (!confirm('Tem certeza absoluta? Os dados atuais serão APAGADOS.')) return;
 
   try {
-    await substituirDados(backup.data.vendas, backup.data.estoque);
+    await enviarEvento('restaurar_backup', backup.data);
     alert(`✅ Backup restaurado com sucesso!\n\n` +
           `Vendas restauradas: ${qtdVendas}\n` +
           `Itens de estoque: ${qtdEstoque}\n\n` +
           `Recarregando o sistema...`);
-
-    socket.emit('restaurar_backup', {
-      vendas: backup.data.vendas,
-      estoque: backup.data.estoque
-    });
-
 
     location.reload();
   } catch (err) {
@@ -161,21 +144,3 @@ export async function restaurarBackup(input) {
   }
 }
 
-async function substituirDados(vendas, estoque) {
-  const db = await getDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(['vendas', 'estoque'], 'readwrite');
-    const storeVendas  = tx.objectStore('vendas');
-    const storeEstoque = tx.objectStore('estoque');
-
-    storeVendas.clear();
-    storeEstoque.clear();
-
-    vendas.forEach(v => storeVendas.put(v));
-    estoque.forEach(e => storeEstoque.put(e));
-
-    tx.oncomplete = () => resolve();
-    tx.onerror    = () => reject(tx.error);
-    tx.onabort    = () => reject(tx.error || new Error('Transação abortada'));
-  });
-}

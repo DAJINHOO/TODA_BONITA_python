@@ -21,7 +21,6 @@ export const METODOS_PAGAMENTO = [
   { id: 'combinado', nome: 'Combinado', taxa: null, emoji: '🔀', classe: 'media', ehCombinado: true }
 ];
 
-export const SENHA_ADMIN = '291105';
 export const DB_NAME = 'cabelos_db';
 export const DB_VERSION = 1;
 

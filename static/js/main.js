@@ -1,10 +1,11 @@
+import { iniciarAuth, sessaoEncerrando } from './auth.js';
 /* =========================================================
    PONTO DE ENTRADA
    ========================================================= */
 import { state } from './state.js';
 import { LS_MIN_KEY } from './config.js';
 import { inicializarEstoque } from './db/estoque.repo.js';
-import { dbPut, dbDelete } from './db/indexeddb.js';       // ← NOVO
+import { substituirDados, dbPut, dbDelete } from './db/indexeddb.js';       // ← NOVO
 import { socket } from './socket.js';                       // ← NOVO
 import { registrarEventos } from './events.js';
 
@@ -53,6 +54,16 @@ async function rerenderizarTudo() {
   await historicoUI.renderHistorico();
 }
 
+let filaSocket = Promise.resolve();
+window.aguardarAtualizacoesSocket = () => filaSocket;
+function ouvirDados(evento, tratar) {
+  socket.on(evento, dados => {
+    filaSocket = filaSocket.then(() => sessaoEncerrando() ? undefined : tratar(dados)).catch(erro => {
+      console.error(erro);
+      alert('Falha ao atualizar os dados. Recarregue a página.');
+    });
+  });
+}
 function registrarListenersSocket() {
   socket.on('connect', () => {
     console.log('[socket] conectado — id:', socket.id);
@@ -63,31 +74,30 @@ function registrarListenersSocket() {
   });
 
   // Servidor envia o estado completo ao ligar (substitui o cache local)
-  socket.on('sync_inicial', async ({ produtos, estoque, vendas }) => {
+  ouvirDados('sync_inicial', async ({ produtos, estoque, vendas }) => {
     console.log('[socket] sync_inicial', { vendas: vendas.length, estoque: estoque.length });
 
-    for (const v of vendas) await dbPut('vendas', v);
-    for (const e of estoque) await dbPut('estoque', e);
+    await substituirDados(vendas, estoque);
 
     await rerenderizarTudo();
   });
 
   // Alguém (nós ou outro terminal) registou uma venda
-  socket.on('venda_registrada', async ({ venda, estoqueAtualizado }) => {
+  ouvirDados('venda_registrada', async ({ venda, estoqueAtualizado }) => {
     await dbPut('vendas', venda);
     if (estoqueAtualizado) await dbPut('estoque', estoqueAtualizado);
     await rerenderizarTudo();
   });
 
   // Alguém removeu uma venda
-  socket.on('venda_removida', async ({ id, estoqueAtualizado }) => {
+  ouvirDados('venda_removida', async ({ id, estoqueAtualizado }) => {
     await dbDelete('vendas', id);
     if (estoqueAtualizado) await dbPut('estoque', estoqueAtualizado);
     await rerenderizarTudo();
   });
 
   // Alguém editou o estoque na aba admin
-  socket.on('estoque_atualizado', async ({ itens }) => {
+  ouvirDados('estoque_atualizado', async ({ itens }) => {
     for (const e of itens) await dbPut('estoque', e);
     await estoqueUI.renderEstoque();
   });
@@ -101,6 +111,7 @@ function registrarListenersSocket() {
 /* ---- Inicialização ---- */
 async function init() {
   try {
+    await iniciarAuth();
     try { state.painelMinimizado = localStorage.getItem(LS_MIN_KEY) === '1'; }
     catch (e) { state.painelMinimizado = false; }
     navegacao.aplicarEstadoPainel();
@@ -118,6 +129,7 @@ async function init() {
 
     // 2) Liga o WebSocket — sync_inicial vai reconciliar tudo
     registrarListenersSocket();
+    socket.connect();
   } catch (err) {
     console.error(err);
     alert('⚠️ Não foi possível iniciar o banco de dados local.\n\nVerifique se o navegador não está em modo anônimo e se o IndexedDB está habilitado.');

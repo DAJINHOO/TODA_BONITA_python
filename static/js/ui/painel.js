@@ -1,3 +1,4 @@
+import { ehAdmin } from '../auth.js';
 /* =========================================================
    UI — painel de vendas de hoje
    ========================================================= */
@@ -31,7 +32,7 @@ export async function renderPainelHoje() {
             <div class="lucro ${lucroCls}">R$ ${fmtRS(lucro)}</div>
             <div class="kg">${fmtKg(v.kg)} kg${v.valorBruto ? ' · R$ ' + fmtRS(v.valorBruto) : ''}</div>
           </div>
-          <button class="x" onclick="removerVenda('${v.id}')" title="Remover venda">✕</button>
+          ${ehAdmin() ? `<button class="x" onclick="removerVenda('${v.id}')" title="Remover venda">✕</button>` : ''}
         </div>
       `;
     }).join('');

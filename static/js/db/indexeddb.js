@@ -75,3 +75,16 @@ export async function dbDelete(store, key) {
     r.onerror = () => rej(r.error);
   });
 }
+export async function substituirDados(vendas, estoque) {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['vendas', 'estoque'], 'readwrite');
+    const sv = tx.objectStore('vendas'); const se = tx.objectStore('estoque');
+    sv.clear(); se.clear();
+    vendas.forEach(v => sv.put(v)); estoque.forEach(e => se.put(e));
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Transação abortada.'));
+  });
+}
+export function limparDados() { return substituirDados([], []); }
