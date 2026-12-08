@@ -6,14 +6,23 @@ export function sessaoEncerrando() { return encerrando; }
 const canal = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('toda-bonita-auth') : null;
 canal?.addEventListener('message', () => encerrarLocal(false));
 export function ehAdmin() { return conta?.perfil === 'administrador'; }
+
+
 export async function encerrarLocal(notificar = true) {
   if (encerrando) return;
   encerrando = true;
   socket.disconnect();
-  document.body.replaceChildren();
   if (notificar) canal?.postMessage('logout');
-  try { await limparDados(); } finally { location.replace('/login'); }
+  try {
+    await Promise.race([
+      limparDados(),
+      new Promise(r => setTimeout(r, 400))
+    ]);
+  } finally {
+    location.replace('/login');
+  }
 }
+
 export async function iniciarAuth() {
   const r = await fetch('/auth/me', { cache: 'no-store' });
   if (!r.ok) { await encerrarLocal(); throw new Error('Faça login novamente.'); }
@@ -24,13 +33,19 @@ export async function iniciarAuth() {
   socket.auth = { csrf: conta.csrf };
   socket.on('sessao_encerrada', () => encerrarLocal());
   socket.on('connect_error', verificarSessao);
-  document.getElementById('btnSair').addEventListener('click', async () => {
+  
+    document.getElementById('btnSair').addEventListener('click', async () => {
     try {
+      socket.disconnect();
       const r = await fetch('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': conta.csrf } });
       if (!r.ok && r.status !== 401) throw new Error('Não foi possível encerrar a sessão no servidor.');
+    } catch (e) {
+      console.warn(e);
+    } finally {
       await encerrarLocal();
-    } catch (e) { alert(e.message); }
+    }
   });
+
   setInterval(verificarSessao, 60000);
 }
 async function verificarSessao() {
