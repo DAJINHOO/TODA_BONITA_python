@@ -7,7 +7,6 @@ const canal = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('to
 canal?.addEventListener('message', () => encerrarLocal(false));
 export function ehAdmin() { return conta?.perfil === 'administrador'; }
 
-
 export async function encerrarLocal(notificar = true) {
   if (encerrando) return;
   encerrando = true;
@@ -27,14 +26,17 @@ export async function iniciarAuth() {
   const r = await fetch('/auth/me', { cache: 'no-store' });
   if (!r.ok) { await encerrarLocal(); throw new Error('Faça login novamente.'); }
   conta = await r.json();
-  await limparDados();
+  await Promise.race([
+    limparDados(),
+    new Promise(r => setTimeout(r, 400))
+  ]);
   document.getElementById('usuarioAtual').textContent = `${conta.login} · ${conta.perfil}`;
   document.querySelectorAll('[data-admin]').forEach(el => { el.hidden = !ehAdmin(); });
   socket.auth = { csrf: conta.csrf };
   socket.on('sessao_encerrada', () => encerrarLocal());
   socket.on('connect_error', verificarSessao);
-  
-    document.getElementById('btnSair').addEventListener('click', async () => {
+
+  document.getElementById('btnSair').addEventListener('click', async () => {
     try {
       socket.disconnect();
       const r = await fetch('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': conta.csrf } });
@@ -48,12 +50,14 @@ export async function iniciarAuth() {
 
   setInterval(verificarSessao, 60000);
 }
+
 async function verificarSessao() {
   try {
     const r = await fetch('/auth/me', { cache: 'no-store' });
     if (r.status === 401) await encerrarLocal();
   } catch (e) { console.warn('Servidor indisponível.', e); }
 }
+
 export function enviarEvento(evento, dados) {
   if (!socket.connected) return Promise.reject(new Error('Sem conexão com o servidor. Nenhum dado local foi alterado.'));
   return new Promise((resolve, reject) => {
