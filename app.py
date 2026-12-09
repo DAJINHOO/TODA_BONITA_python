@@ -1,6 +1,9 @@
 """
 Servidor Flask + WebSocket para o sistema TODA BONITA.
 """
+from gevent import monkey
+monkey.patch_all()
+
 import os
 import uuid
 from pathlib import Path
@@ -23,7 +26,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///toda_bonita.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
-socketio = SocketIO(app, async_mode='threading')
+socketio = SocketIO(app, async_mode='gevent')
 
 
 from auth import instalar_auth
