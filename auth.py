@@ -179,4 +179,4 @@ def instalar_auth(app, socketio):
                 socketio.server.disconnect(sid, namespace='/')
                 conexoes.pop(sid, None)
 
-    return guard, aceitar_conexao, desligar_conexao, limpar_conexoes
+    return guard, aceitar_conexao, desligar_conexao, limpar_conexoes, usuario_atual, csrf_valido

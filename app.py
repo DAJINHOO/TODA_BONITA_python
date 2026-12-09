@@ -46,7 +46,7 @@ def _configurar_sqlite_wal(dbapi_connection, connection_record):
 
 
 from auth import instalar_auth
-socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes = instalar_auth(app, socketio)
+socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes, usuario_atual, csrf_valido = instalar_auth(app, socketio)
 from flask import session
 from models import Usuario, SessaoLogin
 import hmac
@@ -280,17 +280,14 @@ ACOES_ADMIN = {'remover_venda', 'salvar_estoque', 'restaurar_backup', 'obter_bac
 
 @app.get('/api/estado')
 def api_estado():
-    if not _obter_usuario_http():
-        return jsonify(ok=False, mensagem='Não autenticado.'), 401
+    usuario_atual()
     return jsonify(ok=True, **_estado_completo())
 
 
 @app.post('/api/operacao/<acao>')
 def api_operacao(acao):
-    usuario = _obter_usuario_http()
-    if not usuario:
-        return jsonify(ok=False, mensagem='Não autenticado.'), 401
-    if not _validar_csrf_http(request.headers.get('X-CSRF-Token')):
+    usuario = usuario_atual()
+    if not csrf_valido(request.headers.get('X-CSRF-Token')):
         return jsonify(ok=False, mensagem='Sessão expirada. Atualize a página.'), 403
 
     if acao in ACOES_ADMIN and usuario.perfil != 'administrador':
