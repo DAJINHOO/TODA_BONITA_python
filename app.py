@@ -1,13 +1,6 @@
 """
 Servidor Flask + API REST Híbrida + WebSocket para o sistema TODA BONITA.
 """
-try:
-    from gevent import monkey
-    monkey.patch_all()
-    ASYNC_MODE = 'gevent'
-except ImportError:
-    ASYNC_MODE = 'threading'
-
 import os
 import uuid
 from pathlib import Path
@@ -32,7 +25,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///toda_bonita.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
-socketio = SocketIO(app, async_mode=ASYNC_MODE)
+socketio = SocketIO(app, async_mode='threading')
 
 
 # Ativa WAL no SQLite para permitir leitura e escrita simultâneas (PC + Celular)
@@ -47,25 +40,16 @@ def _configurar_sqlite_wal(dbapi_connection, connection_record):
 
 from auth import instalar_auth
 socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes, usuario_atual, csrf_valido = instalar_auth(app, socketio)
-from flask import session
-from models import Usuario, SessaoLogin
-import hmac
 
-def _obter_usuario_http():
-    token = session.get('login_token')
-    if not token:
-        return None
-    sessao = db.session.get(SessaoLogin, token)
-    if not sessao or not sessao.ativa:
-        return None
-    return db.session.get(Usuario, sessao.usuario_id)
 
-def _validar_csrf_http(token_header):
-    token_sessao = session.get('csrf_token')
-    if not token_sessao or not token_header:
-        return False
-    return hmac.compare_digest(str(token_sessao), str(token_header))
-
+def _emitir_async(evento, payload):
+    """Envia broadcast via Socket.IO em background sem travar a resposta HTTP."""
+    def _enviar():
+        try:
+            socketio.emit(evento, payload)
+        except Exception as e:
+            print(f'[erro emit {evento}] {e}')
+    socketio.start_background_task(_enviar)
 
 
 # ---------------------------------------------------------------- HTTP PÁGINA
@@ -173,7 +157,7 @@ def _executar_registrar_venda(data):
     limpar_conexoes()
 
     payload = {'venda': venda.to_dict(), 'estoqueAtualizado': est.to_dict()}
-    socketio.emit('venda_registrada', payload)
+    _emitir_async('venda_registrada', payload)
     return {'ok': True, **payload}
 
 
@@ -196,7 +180,7 @@ def _executar_remover_venda(data):
     limpar_conexoes()
 
     est_dict = est.to_dict() if est else None
-    socketio.emit('venda_removida', {'id': vid, 'estoqueAtualizado': est_dict})
+    _emitir_async('venda_removida', {'id': vid, 'estoqueAtualizado': est_dict})
     return {'ok': True, 'id': vid, 'estoqueAtualizado': est_dict}
 
 
@@ -231,7 +215,7 @@ def _executar_salvar_estoque(data):
             atualizados.append(e.to_dict())
 
     limpar_conexoes()
-    socketio.emit('estoque_atualizado', {'itens': atualizados})
+    _emitir_async('estoque_atualizado', {'itens': atualizados})
     return {'ok': True, 'itens': atualizados}
 
 
@@ -265,7 +249,7 @@ def _executar_restaurar_backup(data):
     db.session.commit()
     limpar_conexoes()
     estado = _estado_completo()
-    socketio.emit('sync_inicial', estado)
+    _emitir_async('sync_inicial', estado)
     return {'ok': True, **estado}
 
 
