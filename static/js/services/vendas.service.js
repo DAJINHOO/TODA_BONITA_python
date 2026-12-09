@@ -30,87 +30,101 @@ import { renderEstoque } from '../ui/estoque.ui.js';
 import { renderHistorico } from '../ui/historico.ui.js';
 
 export async function registrarVenda() {
-  const gramas = parseFloat(document.getElementById('qtdGramas').value) || 0;
-  const valorBruto = parseFloat(document.getElementById('valorVendaInput').value) || 0;
-
-if (!state.materialSel || state.tamanhoSel === null) { alert('Selecione o material e o tamanho.'); return; }
-if (gramas <= 0) { alert('Informe a quantidade em gramas.'); return; }
-if (state.metodoPagamentoSel === null) { alert('Selecione a forma de pagamento.'); return; }
-
-  if (valorBruto <= 0) { alert('Informe o valor da venda.'); return; }
-
-  const kg = gramas / 1000;
-  const est = await getEstoque(state.materialSel.id, state.tamanhoSel);
-  const metodo = METODOS_PAGAMENTO[state.metodoPagamentoSel];
-
-  if (est.kg < kg) {
-    const msg = `⚠️ Estoque insuficiente!\n\n` +
-                `Disponível: ${fmtKg(est.kg)} kg\n` +
-                `Vendendo:   ${fmtKg(kg)} kg\n\n` +
-                `Deseja registrar mesmo assim? (o estoque ficará negativo)`;
-    if (!confirm(msg)) return;
-  }
-
-  const taxaImposto = getTaxaImpostoDaVenda();
-  const taxaMetodoPct = metodo.ehCombinado
-    ? calcularTaxaComposta(state.composicao, METODOS_PAGAMENTO)
-    : metodo.taxa;
-  const descricaoPagamento = metodo.ehCombinado
-    ? descricaoComposicao(state.composicao, METODOS_PAGAMENTO)
-    : metodo.nome;
-
-  const calc = calcularTotais({
-    valorBruto,
-    taxaMetodoPct,
-    taxaImpostoPct: taxaImposto,
-    kg,
-    custoKg: est.custo
-  });
-
-  const venda = {
-    id: gerarUUID(),          // ← NOVO — chave única global (não auto-increment)
-    data: Date.now(),
-    materialId: state.materialSel.id,
-    material: state.materialSel.nome,
-    tamanhoIdx: state.tamanhoSel,
-    tamanho: TAMANHOS[state.tamanhoSel],
-    comprimento: state.materialSel.comprimentos[state.tamanhoSel],
-    gramas,
-    kg: Math.round(kg * 1000) / 1000,
-    // Custo
-    custoKg: est.custo,
-    custoTotal: calc.custoTotal,
-    // Pagamento
-    metodoPagamento: metodo.id,
-    metodoPagamentoNome: metodo.nome,
-    metodoPagamentoDescricao: descricaoPagamento,
-    taxaPercentual: taxaMetodoPct,
-    composicao: metodo.ehCombinado ? { ...state.composicao } : null,
-    // Imposto (desta venda)
-    taxaImpostoPercentual: taxaImposto,
-    impostoValor: calc.impostoValor,
-    // Valores
-    valorBruto: num2(valorBruto),
-    taxaValor: calc.taxaValor,
-    valorLiquido: calc.valorLiquido,
-    lucro: calc.lucro
-  };
-
   try {
+    const gramas = parseFloat(document.getElementById('qtdGramas').value) || 0;
+    const valorBruto = parseFloat(document.getElementById('valorVendaInput').value) || 0;
+
+    if (!state.materialSel || state.tamanhoSel === null) {
+      alert('Selecione o material e o tamanho.');
+      return;
+    }
+    if (gramas <= 0) {
+      alert('Informe a quantidade em gramas.');
+      return;
+    }
+    if (state.metodoPagamentoSel === null) {
+      alert('Selecione a forma de pagamento.');
+      return;
+    }
+    if (valorBruto <= 0) {
+      alert('Informe o valor da venda.');
+      return;
+    }
+
+    const kg = gramas / 1000;
+    const est = await getEstoque(state.materialSel.id, state.tamanhoSel);
+    const metodo = METODOS_PAGAMENTO[state.metodoPagamentoSel];
+    if (!metodo) {
+      alert('Método de pagamento inválido.');
+      return;
+    }
+
+    if (est.kg < kg) {
+      const msg = `⚠️ Estoque insuficiente!\n\n` +
+                  `Disponível: ${fmtKg(est.kg)} kg\n` +
+                  `Vendendo:   ${fmtKg(kg)} kg\n\n` +
+                  `Deseja registrar mesmo assim? (o estoque ficará negativo)`;
+      if (!confirm(msg)) return;
+    }
+
+    const taxaImposto = getTaxaImpostoDaVenda();
+    const taxaMetodoPct = metodo.ehCombinado
+      ? calcularTaxaComposta(state.composicao, METODOS_PAGAMENTO)
+      : metodo.taxa;
+    const descricaoPagamento = metodo.ehCombinado
+      ? descricaoComposicao(state.composicao, METODOS_PAGAMENTO)
+      : metodo.nome;
+
+    const calc = calcularTotais({
+      valorBruto,
+      taxaMetodoPct,
+      taxaImpostoPct: taxaImposto,
+      kg,
+      custoKg: est.custo
+    });
+
+    const venda = {
+      id: gerarUUID(),
+      data: Date.now(),
+      materialId: state.materialSel.id,
+      material: state.materialSel.nome,
+      tamanhoIdx: state.tamanhoSel,
+      tamanho: TAMANHOS[state.tamanhoSel],
+      comprimento: state.materialSel.comprimentos[state.tamanhoSel],
+      gramas,
+      kg: Math.round(kg * 1000) / 1000,
+      custoKg: est.custo,
+      custoTotal: calc.custoTotal,
+      metodoPagamento: metodo.id,
+      metodoPagamentoNome: metodo.nome,
+      metodoPagamentoDescricao: descricaoPagamento,
+      taxaPercentual: taxaMetodoPct,
+      composicao: metodo.ehCombinado ? { ...state.composicao } : null,
+      taxaImpostoPercentual: taxaImposto,
+      impostoValor: calc.impostoValor,
+      valorBruto: num2(valorBruto),
+      taxaValor: calc.taxaValor,
+      valorLiquido: calc.valorLiquido,
+      lucro: calc.lucro
+    };
+
     await enviarEvento('registrar_venda', venda);
-  } catch (e) { alert(e.message); return; }
 
-  setUltimaTaxaImposto(taxaImposto);
+    setUltimaTaxaImposto(taxaImposto);
 
-  // reset (mantém composicao como sugestão para a próxima venda)
-  document.getElementById('qtdGramas').value = '';
-  document.getElementById('valorVendaInput').value = '';
-  state.metodoPagamentoSel = null;
+    document.getElementById('qtdGramas').value = '';
+    document.getElementById('valorVendaInput').value = '';
+    state.metodoPagamentoSel = null;
 
-  await renderPainelHoje();
-  await atualizarInfoHoje();
-  mostrarTela(1);
+    await renderPainelHoje();
+    await atualizarInfoHoje();
+    mostrarTela(1);
+  } catch (e) {
+    console.error('[registrarVenda]', e);
+    alert('Erro ao registrar venda: ' + (e?.message || e));
+  }
 }
+
 
 export async function removerVenda(id) {
   if (!ehAdmin()) return;
