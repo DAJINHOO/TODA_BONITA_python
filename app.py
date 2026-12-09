@@ -45,8 +45,27 @@ def _configurar_sqlite_wal(dbapi_connection, connection_record):
     cursor.close()
 
 
-from auth import instalar_auth, usuario_atual, csrf_valido
+from auth import instalar_auth
 socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes = instalar_auth(app, socketio)
+from flask import session
+from models import Usuario, SessaoLogin
+import hmac
+
+def _obter_usuario_http():
+    token = session.get('login_token')
+    if not token:
+        return None
+    sessao = db.session.get(SessaoLogin, token)
+    if not sessao or not sessao.ativa:
+        return None
+    return db.session.get(Usuario, sessao.usuario_id)
+
+def _validar_csrf_http(token_header):
+    token_sessao = session.get('csrf_token')
+    if not token_sessao or not token_header:
+        return False
+    return hmac.compare_digest(str(token_sessao), str(token_header))
+
 
 
 # ---------------------------------------------------------------- HTTP PÁGINA
@@ -261,14 +280,17 @@ ACOES_ADMIN = {'remover_venda', 'salvar_estoque', 'restaurar_backup', 'obter_bac
 
 @app.get('/api/estado')
 def api_estado():
-    usuario_atual()
+    if not _obter_usuario_http():
+        return jsonify(ok=False, mensagem='Não autenticado.'), 401
     return jsonify(ok=True, **_estado_completo())
 
 
 @app.post('/api/operacao/<acao>')
 def api_operacao(acao):
-    usuario = usuario_atual()
-    if not csrf_valido(request.headers.get('X-CSRF-Token')):
+    usuario = _obter_usuario_http()
+    if not usuario:
+        return jsonify(ok=False, mensagem='Não autenticado.'), 401
+    if not _validar_csrf_http(request.headers.get('X-CSRF-Token')):
         return jsonify(ok=False, mensagem='Sessão expirada. Atualize a página.'), 403
 
     if acao in ACOES_ADMIN and usuario.perfil != 'administrador':
