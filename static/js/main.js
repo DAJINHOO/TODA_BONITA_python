@@ -66,25 +66,22 @@ function enfileirarAtualizacao(tratar) {
   return filaAtualizacao;
 }
 
-// Aplicado diretamente após POST HTTP no próprio aparelho (PC ou celular)
-window.aplicarResultadoOperacao = (evento, resposta) => {
-  return enfileirarAtualizacao(async () => {
-    if (evento === 'registrar_venda') {
-      if (resposta.venda) await dbPut('vendas', resposta.venda);
-      if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
-      await rerenderizarTudo();
-    } else if (evento === 'remover_venda') {
-      if (resposta.id) await dbDelete('vendas', resposta.id);
-      if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
-      await rerenderizarTudo();
-    } else if (evento === 'salvar_estoque') {
-      for (const e of (resposta.itens || [])) await dbPut('estoque', e);
-      await estoqueUI.renderEstoque();
-    } else if (evento === 'restaurar_backup') {
-      await substituirDados(resposta.vendas || [], resposta.estoque || []);
-      await rerenderizarTudo();
-    }
-  });
+window.aplicarResultadoOperacao = async (evento, resposta) => {
+  if (evento === 'registrar_venda') {
+    if (resposta.venda) await dbPut('vendas', resposta.venda);
+    if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
+    await rerenderizarTudo();
+  } else if (evento === 'remover_venda') {
+    if (resposta.id) await dbDelete('vendas', resposta.id);
+    if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
+    await rerenderizarTudo();
+  } else if (evento === 'salvar_estoque') {
+    for (const e of (resposta.itens || [])) await dbPut('estoque', e);
+    await estoqueUI.renderEstoque();
+  } else if (evento === 'restaurar_backup') {
+    await substituirDados(resposta.vendas || [], resposta.estoque || []);
+    await rerenderizarTudo();
+  }
 };
 
 // Busca o estado completo via HTTP (usado no arranque e ao desbloquear o celular)

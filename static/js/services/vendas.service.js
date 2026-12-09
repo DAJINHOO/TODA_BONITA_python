@@ -33,8 +33,10 @@ export async function registrarVenda() {
   const gramas = parseFloat(document.getElementById('qtdGramas').value) || 0;
   const valorBruto = parseFloat(document.getElementById('valorVendaInput').value) || 0;
 
-  if (gramas <= 0 || !state.materialSel || state.tamanhoSel === null) return;
-  if (state.metodoPagamentoSel === null) return;
+if (!state.materialSel || state.tamanhoSel === null) { alert('Selecione o material e o tamanho.'); return; }
+if (gramas <= 0) { alert('Informe a quantidade em gramas.'); return; }
+if (state.metodoPagamentoSel === null) { alert('Selecione a forma de pagamento.'); return; }
+
   if (valorBruto <= 0) { alert('Informe o valor da venda.'); return; }
 
   const kg = gramas / 1000;
