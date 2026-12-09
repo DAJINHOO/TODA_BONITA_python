@@ -160,17 +160,22 @@ async function init() {
     await rerenderizarTudo();
     backup.atualizarStatusBackup();
 
-    // 2) Sincroniza imediatamente via HTTP e conecta o WebSocket para tempo real
+    // 2) Sincroniza via HTTP puro (sem WebSocket)
     await sincronizarViaHttp();
-    registrarListenersSocket();
-    socket.connect();
 
-    // 3) Re-sincroniza sempre que o usuário desbloquear o celular ou voltar à aba
+    // 3) Atualiza automaticamente a cada 5s com a aba visível e ao voltar para a tela
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sincronizarViaHttp();
+      }
+    }, 5000);
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         sincronizarViaHttp();
       }
     });
+    
   } catch (err) {
     console.error(err);
     alert('⚠️ Não foi possível iniciar o banco de dados local.\n\nVerifique se o navegador não está em modo anônimo e se o IndexedDB está habilitado.');
