@@ -50,7 +50,9 @@ window.restaurarBackup           = backup.restaurarBackup;
 async function rerenderizarTudo() {
   await painel.renderPainelHoje();
   await painel.atualizarInfoHoje();
-  await estoqueUI.renderEstoque();
+    if (!state.modoEdicaoEstoque) {
+    await estoqueUI.renderEstoque();
+  }
   await historicoUI.renderHistorico();
 }
 
@@ -165,17 +167,18 @@ async function init() {
 
     // 3) Atualiza automaticamente a cada 5s com a aba visível e ao voltar para a tela
     setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !state.modoEdicaoEstoque) {
         sincronizarViaHttp();
       }
     }, 5000);
+
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         sincronizarViaHttp();
       }
     });
-    
+
   } catch (err) {
     console.error(err);
     alert('⚠️ Não foi possível iniciar o banco de dados local.\n\nVerifique se o navegador não está em modo anônimo e se o IndexedDB está habilitado.');
