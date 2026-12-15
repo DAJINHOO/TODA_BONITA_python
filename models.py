@@ -37,6 +37,7 @@ class Venda(db.Model):
     __tablename__ = 'vendas'
     id                         = db.Column(db.String(36), primary_key=True)
     data                       = db.Column(db.BigInteger, nullable=False, index=True)
+    vendedor                   = db.Column(db.String(80))
     material_id                = db.Column(db.Integer)
     material                   = db.Column(db.String(100))
     tamanho_idx                = db.Column(db.Integer)
@@ -60,7 +61,7 @@ class Venda(db.Model):
 
     def to_dict(self):
         return {
-            'id': self.id, 'data': self.data,
+            'id': self.id, 'data': self.data,'vendedor': self.vendedor,
             'materialId': self.material_id, 'material': self.material,
             'tamanhoIdx': self.tamanho_idx, 'tamanho': self.tamanho,
             'comprimento': self.comprimento, 'gramas': self.gramas, 'kg': self.kg,

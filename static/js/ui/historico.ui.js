@@ -62,17 +62,19 @@ export async function renderHistorico() {
           </span>
         </div>
         <div class="tabela-vendas">
+        
           ${itens.map(v => {
             const lucro = v.lucro ?? 0;
             const lucroCls = lucro >= 0 ? '' : 'neg';
             const temValores = v.valorBruto != null;
             const metodoLabel = v.metodoPagamentoDescricao || v.metodoPagamentoNome || '';
             const metodo = metodoLabel ? ` · ${metodoLabel}` : '';
+            const vendedor = v.vendedor ? ` · 👤 ${v.vendedor}` : '';
             return `
               <div class="linha-venda">
                 <div class="esq">
                   <div class="n">${v.material} — ${v.tamanho}</div>
-                  <div class="d">${v.comprimento}cm · ${v.gramas}g · ${fmtDataHora(v.data).split(' ')[1] || ''}${metodo}</div>
+                  <div class="d">${v.comprimento}cm · ${v.gramas}g · ${fmtDataHora(v.data).split(' ')[1] || ''}${metodo}${vendedor}</div>
                   ${temValores ? `
                     <div class="d-money">
                       <span class="tag bruto">Bruto R$ ${fmtRS(v.valorBruto)}</span>

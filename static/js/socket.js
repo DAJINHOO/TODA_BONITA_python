@@ -1,6 +1,7 @@
 export const socket = io({
   autoConnect: false,
-  transports: ['websocket', 'polling'],
+  transports: ['polling'],
+  upgrade: false,
   reconnectionDelay: 2000,
   reconnectionDelayMax: 10000,
   timeout: 20000

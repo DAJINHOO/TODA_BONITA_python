@@ -90,11 +90,12 @@ def _validar_venda(data):
     return None
 
 
-def _venda_para_modelo(data):
+def _venda_para_modelo(data, vendedor =None):
     """Converte payload JSON (camelCase) para Venda (snake_case)."""
     vid = data['id'] if isinstance(data['id'], str) else str(uuid.uuid4())
     return Venda(
         id=vid,
+        vendedor=vendedor or data.get('vendedor'),
         data=int(data['data']),
         material_id=data.get('materialId'),
         material=data.get('material'),
@@ -128,7 +129,7 @@ def _estado_completo():
     }
 
 
-def _executar_registrar_venda(data):
+def _executar_registrar_venda(data, vendedor=None):
     erro = _validar_venda(data)
     if erro:
         raise ValueError(erro)
@@ -137,7 +138,7 @@ def _executar_registrar_venda(data):
     if existente:
         raise ValueError('Venda já registrada. Atualize a tela antes de tentar novamente.')
 
-    venda = _venda_para_modelo(data)
+    venda = _venda_para_modelo(data,vendedor=vendedor)
     db.session.merge(venda)
 
     chave = f"{data['materialId']}_{data['tamanhoIdx']}"
@@ -281,7 +282,7 @@ def api_operacao(acao):
 
     try:
         if acao == 'registrar_venda':
-            return jsonify(_executar_registrar_venda(data))
+            return jsonify(_executar_registrar_venda(data, vendedor=usuario.login))
         if acao == 'remover_venda':
             return jsonify(_executar_remover_venda(data))
         if acao == 'salvar_estoque':
