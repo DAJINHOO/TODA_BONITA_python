@@ -1,7 +1,7 @@
 /* =========================================================
    CÁLCULOS — funções puras, sem DOM, sem DB
    ========================================================= */
-import { num2 } from '../utils/format.js';
+import { num2, fmtRS } from '../utils/format.js';
 
 export function calcularTotais({ valorBruto, taxaMetodoPct, taxaImpostoPct, kg, custoKg }) {
   const taxaValor     = num2(valorBruto * (taxaMetodoPct / 100));
@@ -12,32 +12,41 @@ export function calcularTotais({ valorBruto, taxaMetodoPct, taxaImpostoPct, kg, 
   return { taxaValor, valorLiquido, impostoValor, custoTotal, lucro };
 }
 
-/* ---- Composição (pagamento combinado) ---- */
+/* ---- Composição por VALOR EM R$ (pagamento combinado) ---- */
 
-// Taxa efetiva ponderada. Ex.: { pix: 50, credito: 50 } + taxas 0.5/10 → 5.25
-export function calcularTaxaComposta(composicao, metodos) {
-  let taxa = 0;
-  for (const [id, pct] of Object.entries(composicao)) {
-    const m = metodos.find(x => x.id === id);
-    if (m && m.taxa != null) taxa += (Number(pct) / 100) * m.taxa;
-  }
-  return Math.round(taxa * 100) / 100;
-}
-
-// Soma dos percentuais (para validar = 100%).
+// Soma dos valores em R$ de cada método.
 export function somaComposicao(composicao) {
-  return Math.round(
-    Object.values(composicao).reduce((a, b) => a + (Number(b) || 0), 0) * 100
-  ) / 100;
+  return num2(
+    Object.values(composicao || {}).reduce((a, b) => a + (Number(b) || 0), 0)
+  );
 }
 
-// Descrição legível. Ex.: "Pix 50% + Crédito 50%"
+// Taxa efetiva ponderada pelo valor em R$ de cada método.
+// Ex.: R$ 47,50 (0%) + R$ 76,25 (0,5%) + R$ 76,25 (10%) sobre R$ 200,00 -> 4,00%
+export function calcularTaxaComposta(composicao, metodos) {
+  const total = somaComposicao(composicao);
+  if (total <= 0) return 0;
+
+  let taxaTotalEmReais = 0;
+  for (const [id, valor] of Object.entries(composicao || {})) {
+    const v = Number(valor) || 0;
+    if (v <= 0) continue;
+    const m = metodos.find(x => x.id === id);
+    if (m && m.taxa != null) {
+      taxaTotalEmReais += v * (m.taxa / 100);
+    }
+  }
+  const taxaEfetiva = (taxaTotalEmReais / total) * 100;
+  return Math.round(taxaEfetiva * 10000) / 10000; // 4 casas para precisão exata nos centavos
+}
+
+// Descrição legível. Ex.: "À Vista R$ 47,50 + Pix R$ 76,25 + Crédito R$ 76,25"
 export function descricaoComposicao(composicao, metodos) {
-  const partes = Object.entries(composicao)
-    .filter(([_, pct]) => Number(pct) > 0)
-    .map(([id, pct]) => {
+  const partes = Object.entries(composicao || {})
+    .filter(([_, valor]) => Number(valor) > 0)
+    .map(([id, valor]) => {
       const m = metodos.find(x => x.id === id);
-      return `${m?.nome ?? id} ${pct}%`;
+      return `${m?.nome ?? id} R$ ${fmtRS(Number(valor))}`;
     });
   return partes.length ? partes.join(' + ') : '—';
 }

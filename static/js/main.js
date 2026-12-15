@@ -35,6 +35,7 @@ window.registrarVenda            = vendasService.registrarVenda;
 window.removerVenda              = vendasService.removerVenda;
 
 window.mudarPeriodo              = historicoUI.mudarPeriodo;
+window.mudarVendedor             = historicoUI.mudarVendedor;
 window.toggleEdicaoEstoque       = estoqueUI.toggleEdicaoEstoque;
 window.salvarEstoque             = estoqueUI.salvarEstoque;
 

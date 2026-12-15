@@ -11,7 +11,7 @@ import {
   somaComposicao,
   descricaoComposicao
 } from '../services/calculos.js';
-import { fmtKg, fmtRS } from '../utils/format.js';
+import { fmtKg, fmtRS, num2 } from '../utils/format.js';
 import { mostrarTela } from './navegacao.js';
 
 /* --------- Tela 1 — materiais --------- */
@@ -94,7 +94,7 @@ function renderPagamento() {
   document.getElementById('gridPagamento').innerHTML = METODOS_PAGAMENTO.map((m, i) => {
     let taxaLabel;
     if (m.ehCombinado) {
-      taxaLabel = 'Escolha a divisão';
+      taxaLabel = 'Dividir em R$';
     } else if (m.taxa === 0) {
       taxaLabel = 'Sem taxa';
     } else {
@@ -115,10 +115,9 @@ export async function escolherPagamento(i) {
   const metodo = METODOS_PAGAMENTO[i];
 
   if (metodo.ehCombinado) {
-    // Se for a primeira vez, sugere 50/50 Pix + Crédito.
-    if (somaComposicao(state.composicao) === 0) {
-      state.composicao = { avista: 0, pix: 50, debito: 0, credito: 50 };
-    }
+    // Inicia todos zerados em R$ para digitação direta
+    state.composicao = { avista: 0, pix: 0, debito: 0, credito: 0 };
+    state.metaTotalCombinado = 0;
     renderComposicao();
     mostrarTela('4b');
     return;
@@ -127,7 +126,7 @@ export async function escolherPagamento(i) {
   await prepararTela5();
 }
 
-/* --------- Tela 4b — composição --------- */
+/* --------- Tela 4b — composição por valor em R$ --------- */
 export function renderComposicao() {
   const combinaveis = METODOS_PAGAMENTO.filter(m => !m.ehCombinado);
 
@@ -135,47 +134,126 @@ export function renderComposicao() {
   document.getElementById('rTam4b').textContent = TAMANHOS[state.tamanhoSel];
   document.getElementById('rComprimento4b').textContent = state.materialSel.comprimentos[state.tamanhoSel];
 
-  document.getElementById('gridComposicao').innerHTML = combinaveis.map(m => `
-    <div class="card-composicao">
-      <div class="emoji">${m.emoji}</div>
-      <div class="nome">${m.nome}</div>
-      <div class="taxa-info">Taxa ${m.taxa.toString().replace('.', ',')}%</div>
-      <input type="number" class="input-pct"
-             value="${Number(state.composicao[m.id]) || 0}"
-             min="0" max="100" step="1"
-             data-id="${m.id}"
-             oninput="atualizarComposicao(event)">
-      <span class="pct-symbol">%</span>
+  const auxiliarMetaHtml = `
+    <div class="aux-meta-combinado" style="grid-column: 1 / -1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 4px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        <label for="inputMetaCombinado" style="font-size: 0.85rem; color: #475569; font-weight: 600;">
+          💡 Total da venda (opcional, para calcular troco/restante):
+        </label>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <span style="font-weight: 600; color: #64748b;">R$</span>
+          <input type="number" id="inputMetaCombinado" step="0.01" min="0" placeholder="0,00"
+                 value="${state.metaTotalCombinado > 0 ? state.metaTotalCombinado : ''}"
+                 style="width: 110px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700; text-align: right;">
+        </div>
+      </div>
+      <div id="statusMetaCombinado" style="font-size: 0.85rem; margin-top: 6px; font-weight: 600; color: #64748b;"></div>
     </div>
-  `).join('');
+  `;
+
+  document.getElementById('gridComposicao').innerHTML = auxiliarMetaHtml + combinaveis.map(m => {
+    const val = Number(state.composicao[m.id]) || 0;
+    return `
+      <div class="card-composicao">
+        <div class="emoji">${m.emoji}</div>
+        <div class="nome">${m.nome}</div>
+        <div class="taxa-info">Taxa ${m.taxa.toString().replace('.', ',')}%</div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:4px; margin-top:4px;">
+          <span class="pct-symbol">R$</span>
+          <input type="number" class="input-pct" id="comp_val_${m.id}"
+                 value="${val > 0 ? val : ''}"
+                 placeholder="0,00"
+                 min="0" step="0.01"
+                 data-id="${m.id}"
+                 oninput="atualizarComposicao(event)">
+        </div>
+        <button type="button" class="btn-completar-comp" data-id="${m.id}"
+                style="display:none; margin-top:6px; font-size:0.75rem; padding:3px 8px; border-radius:6px; border:1px solid #2a9d8f; background:#e6f4f1; color:#1f7a6f; cursor:pointer; font-weight:600;">
+          + Completar restante
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  const inputMeta = document.getElementById('inputMetaCombinado');
+  if (inputMeta) {
+    inputMeta.addEventListener('input', (e) => {
+      state.metaTotalCombinado = Math.max(0, parseFloat(e.target.value) || 0);
+      atualizarResumoComposicao();
+    });
+  }
+
+  document.querySelectorAll('.btn-completar-comp').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const meta = state.metaTotalCombinado || 0;
+      const somaAtual = somaComposicao(state.composicao);
+      const valAtual = Number(state.composicao[id]) || 0;
+      const restante = num2(meta - (somaAtual - valAtual));
+      if (restante > 0) {
+        state.composicao[id] = restante;
+        const inp = document.getElementById(`comp_val_${id}`);
+        if (inp) inp.value = restante.toFixed(2);
+        atualizarResumoComposicao();
+      }
+    });
+  });
 
   atualizarResumoComposicao();
 }
 
 export function atualizarComposicao(event) {
   const id = event.target.dataset.id;
-  const v = Math.max(0, Math.min(100, parseFloat(event.target.value) || 0));
-  state.composicao[id] = v;
+  const v = Math.max(0, parseFloat(event.target.value) || 0);
+  state.composicao[id] = num2(v);
   atualizarResumoComposicao();
 }
 
 function atualizarResumoComposicao() {
   const soma = somaComposicao(state.composicao);
   const taxa = calcularTaxaComposta(state.composicao, METODOS_PAGAMENTO);
-  const ok = Math.abs(soma - 100) < 0.01;
+  const meta = state.metaTotalCombinado || 0;
 
   const elSoma = document.getElementById('somaComposicao');
-  elSoma.textContent = `${soma}%`;
-  elSoma.style.color = ok ? '#2a9d8f' : '#e63946';
+  elSoma.textContent = `R$ ${fmtRS(soma)}`;
+  elSoma.style.color = soma > 0 ? '#2a9d8f' : '#e63946';
 
   const elTaxa = document.getElementById('taxaComposicao');
-  elTaxa.textContent = `${taxa.toString().replace('.', ',')}%`;
+  elTaxa.textContent = `${(Math.round(taxa * 100) / 100).toString().replace('.', ',')}%`;
 
-  document.getElementById('btnConfirmarComposicao').disabled = !ok;
+  // Atualiza status de quanto falta caso o usuário tenha informado o total da venda
+  const elStatusMeta = document.getElementById('statusMetaCombinado');
+  const btnsCompletar = document.querySelectorAll('.btn-completar-comp');
+
+  if (meta > 0 && elStatusMeta) {
+    const diff = num2(meta - soma);
+    if (Math.abs(diff) < 0.01) {
+      elStatusMeta.textContent = `✅ Valor fechado exatamente em R$ ${fmtRS(meta)}!`;
+      elStatusMeta.style.color = '#2a9d8f';
+      btnsCompletar.forEach(b => (b.style.display = 'none'));
+    } else if (diff > 0) {
+      elStatusMeta.textContent = `⏳ Faltam R$ ${fmtRS(diff)} para completar R$ ${fmtRS(meta)}`;
+      elStatusMeta.style.color = '#d97706';
+      btnsCompletar.forEach(b => (b.style.display = 'inline-block'));
+    } else {
+      elStatusMeta.textContent = `⚠️ Passou R$ ${fmtRS(Math.abs(diff))} do total informado (R$ ${fmtRS(meta)})`;
+      elStatusMeta.style.color = '#e63946';
+      btnsCompletar.forEach(b => (b.style.display = 'none'));
+    }
+  } else if (elStatusMeta) {
+    elStatusMeta.textContent = 'Digite os valores recebidos em cada forma de pagamento.';
+    elStatusMeta.style.color = '#64748b';
+    btnsCompletar.forEach(b => (b.style.display = 'none'));
+  }
+
+  // Libera confirmar sempre que a soma em R$ for maior que zero (e bater com a meta, se preenchida)
+  const metaOk = meta <= 0 || Math.abs(meta - soma) < 0.01;
+  document.getElementById('btnConfirmarComposicao').disabled = !(soma > 0 && metaOk);
 }
 
 export async function confirmarComposicao() {
-  if (Math.abs(somaComposicao(state.composicao) - 100) >= 0.01) return;
+  const soma = somaComposicao(state.composicao);
+  if (soma <= 0) return;
   await prepararTela5();
 }
 
@@ -188,25 +266,34 @@ async function prepararTela5() {
   const gramas = parseFloat(document.getElementById('qtdGramas').value) || 0;
   document.getElementById('rKg5').textContent = fmtKg(gramas / 1000);
 
+  const inputValor = document.getElementById('valorVendaInput');
   let label, taxa;
+
   if (metodo.ehCombinado) {
+    const totalCombinado = somaComposicao(state.composicao);
     label = `${metodo.emoji} Combinado (${descricaoComposicao(state.composicao, METODOS_PAGAMENTO)})`;
     taxa  = calcularTaxaComposta(state.composicao, METODOS_PAGAMENTO);
+    inputValor.value = totalCombinado.toFixed(2);
+    inputValor.readOnly = true;
   } else {
     label = `${metodo.emoji} ${metodo.nome}`;
     taxa  = metodo.taxa;
+    inputValor.value = '';
+    inputValor.readOnly = false;
   }
 
   document.getElementById('rMetodo5').textContent = label;
+  const taxaExibicao = Math.round(taxa * 100) / 100;
   document.getElementById('rTaxa5').textContent =
-    taxa === 0 ? 'Sem taxa' : `${taxa.toString().replace('.', ',')}%`;
+    taxa === 0 ? 'Sem taxa' : `${taxaExibicao.toString().replace('.', ',')}%`;
 
-  document.getElementById('valorVendaInput').value = '';
   document.getElementById('taxaImpostoVendaInput').value = getUltimaTaxaImposto();
 
   await atualizarBreakdown();
   mostrarTela(5);
-  setTimeout(() => document.getElementById('valorVendaInput').focus(), 250);
+  if (!metodo.ehCombinado) {
+    setTimeout(() => inputValor.focus(), 250);
+  }
 }
 
 export async function atualizarBreakdown() {
@@ -235,7 +322,8 @@ export async function atualizarBreakdown() {
   const el = document.getElementById('breakdown');
   const lucroCls = calc.lucro >= 0 ? 'pos' : 'neg';
 
-  const taxaLabel = `Taxa ${metodo.nome} (${taxaMetodoPct.toString().replace('.', ',')}%)`;
+  const taxaExibicao = Math.round(taxaMetodoPct * 100) / 100;
+  const taxaLabel = `Taxa ${metodo.nome} (${taxaExibicao.toString().replace('.', ',')}%)`;
   const composicaoLinha = metodo.ehCombinado
     ? `<div class="linha-sub">${descricaoComposicao(state.composicao, METODOS_PAGAMENTO)}</div>`
     : '';

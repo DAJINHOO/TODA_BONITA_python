@@ -7,6 +7,7 @@ export const state = {
   metodoPagamentoSel: null,
   abaAtual: 'vender',
   periodoAtual: 'hoje',
+  vendedorAtual: 'todos',
   modoEdicaoEstoque: false,
   painelMinimizado: false,
   // Divisão de pagamento combinado (percentuais por id de método)

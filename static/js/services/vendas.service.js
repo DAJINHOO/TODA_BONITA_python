@@ -112,8 +112,10 @@ export async function registrarVenda() {
 
     setUltimaTaxaImposto(taxaImposto);
 
+    const inpValor = document.getElementById('valorVendaInput');
+    inpValor.value = '';
+    inpValor.readOnly = false;
     document.getElementById('qtdGramas').value = '';
-    document.getElementById('valorVendaInput').value = '';
     state.metodoPagamentoSel = null;
 
     await renderPainelHoje();

@@ -1,5 +1,5 @@
 /* =========================================================
-   UI — aba Histórico
+   UI — aba Histórico (Filtro por Período + Conta/Vendedor)
    ========================================================= */
 import { state } from '../state.js';
 import { getVendas, filtrarPorPeriodo } from '../db/vendas.repo.js';
@@ -11,9 +11,61 @@ export function mudarPeriodo(per) {
   renderHistorico();
 }
 
+export function mudarVendedor(vendedor) {
+  state.vendedorAtual = vendedor || 'todos';
+  renderHistorico();
+}
+
+function atualizarSeletorVendedores(todasVendas) {
+  const primeiroFiltro = document.querySelector('.filtro');
+  if (!primeiroFiltro || !primeiroFiltro.parentElement) return;
+
+  let select = document.getElementById('filtroVendedor');
+  if (!select) {
+    select = document.createElement('select');
+    select.id = 'filtroVendedor';
+    select.className = 'filtro-vendedor';
+    select.style.cssText = 'padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.9rem; margin-left: auto; cursor: pointer;';
+    select.addEventListener('change', (e) => mudarVendedor(e.target.value));
+    primeiroFiltro.parentElement.appendChild(select);
+  }
+
+  // Coleta todas as contas únicas presentes no histórico (admin, vendedores, etc.)
+  const contas = [...new Set(
+    todasVendas
+      .map(v => (v.vendedor || '').trim())
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  const valorAtual = state.vendedorAtual || 'todos';
+  const opcoes = [
+    `<option value="todos">👤 Todos os usuários</option>`,
+    ...contas.map(c => `<option value="${c}" ${c === valorAtual ? 'selected' : ''}>👤 ${c}</option>`)
+  ];
+
+  // Se o filtro selecionado não existir mais na lista, volta para 'todos'
+  if (valorAtual !== 'todos' && !contas.includes(valorAtual)) {
+    state.vendedorAtual = 'todos';
+  }
+
+  select.innerHTML = opcoes.join('');
+  select.value = state.vendedorAtual || 'todos';
+}
+
 export async function renderHistorico() {
   const todas = await getVendas();
-  const vendas = filtrarPorPeriodo(todas, state.periodoAtual).sort((a, b) => b.data - a.data);
+  atualizarSeletorVendedores(todas);
+
+  // 1. Filtra por data/período
+  let vendas = filtrarPorPeriodo(todas, state.periodoAtual);
+
+  // 2. Filtra pela conta/vendedor selecionada (admin ou vendedor)
+  const filtroConta = state.vendedorAtual || 'todos';
+  if (filtroConta !== 'todos') {
+    vendas = vendas.filter(v => (v.vendedor || '') === filtroConta);
+  }
+
+  vendas = vendas.sort((a, b) => b.data - a.data);
 
   const totalKg      = vendas.reduce((s, v) => s + v.kg, 0);
   const totalBruto   = vendas.reduce((s, v) => s + (v.valorBruto ?? 0), 0);
@@ -35,7 +87,8 @@ export async function renderHistorico() {
   const cont = document.getElementById('historicoConteudo');
 
   if (vendas.length === 0) {
-    cont.innerHTML = '<div class="vazio-msg">Nenhuma venda registrada neste período.</div>';
+    const msgConta = filtroConta !== 'todos' ? ` para <strong>${filtroConta}</strong>` : '';
+    cont.innerHTML = `<div class="vazio-msg">Nenhuma venda registrada neste período${msgConta}.</div>`;
     return;
   }
 
@@ -62,7 +115,6 @@ export async function renderHistorico() {
           </span>
         </div>
         <div class="tabela-vendas">
-        
           ${itens.map(v => {
             const lucro = v.lucro ?? 0;
             const lucroCls = lucro >= 0 ? '' : 'neg';
