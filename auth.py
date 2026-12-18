@@ -1,4 +1,4 @@
-"""Autenticação HTTP e autorização dos eventos Socket.IO."""
+"""Autenticação HTTP """
 import os
 import secrets
 import time
@@ -6,12 +6,11 @@ from functools import wraps
 from datetime import timedelta
 import click
 from flask import session, request, redirect, url_for, render_template, jsonify, abort
-from flask_socketio import emit, disconnect
 from werkzeug.security import generate_password_hash, check_password_hash
 from models import db, Usuario, SessaoLogin
 
 
-def instalar_auth(app, socketio):
+def instalar_auth(app):
     chave = os.environ.get('SECRET_KEY')
     if not chave or len(chave) < 32:
         raise RuntimeError('Defina SECRET_KEY com pelo menos 32 caracteres aleatórios.')
@@ -23,7 +22,7 @@ def instalar_auth(app, socketio):
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
     )
-    conexoes = {}
+
 
     def usuario_atual():
         token = session.get('login_token')
@@ -51,11 +50,7 @@ def instalar_auth(app, socketio):
         if registro:
             db.session.delete(registro)
             db.session.commit()
-        for sid, ligado in list(conexoes.items()):
-            if ligado == token:
-                socketio.emit('sessao_encerrada', to=sid)
-                socketio.server.disconnect(sid, namespace='/')
-                conexoes.pop(sid, None)
+
 
     @app.before_request
     def proteger_http():
@@ -142,41 +137,5 @@ def instalar_auth(app, socketio):
         usuario.senha_hash = generate_password_hash(password)
         SessaoLogin.query.filter_by(usuario_id=usuario.id).delete()
         db.session.commit()
-        click.echo('Senha alterada e sessões revogadas. Reinicie a aplicação para desligar conexões existentes.')
-
-    def guard(admin=False):
-        def decorar(func):
-            @wraps(func)
-            def protegido(*args, **kwargs):
-                usuario = usuario_atual()
-                if not usuario:
-                    emit('sessao_encerrada')
-                    disconnect()
-                    return {'ok': False, 'mensagem': 'Sessão encerrada.'}
-                if admin and usuario.perfil != 'administrador':
-                    return {'ok': False, 'mensagem': 'Ação permitida apenas ao administrador.'}
-                return func(*args, **kwargs)
-            return protegido
-        return decorar
-
-    def aceitar_conexao(auth):
-        if not usuario_atual() or not isinstance(auth, dict) or not csrf_valido(auth.get('csrf')):
-            return False
-        conexoes[request.sid] = session['login_token']
-        return True
-
-    def desligar_conexao():
-        conexoes.pop(request.sid, None)
-
-    # Revoga sockets expirados antes que recebam novos broadcasts.
-    def limpar_conexoes():
-        agora = int(time.time())
-        for sid, token in list(conexoes.items()):
-            registro = db.session.get(SessaoLogin, token)
-            usuario = db.session.get(Usuario, registro.usuario_id) if registro else None
-            if not registro or registro.expira <= agora or not usuario or not usuario.ativo:
-                socketio.emit('sessao_encerrada', to=sid)
-                socketio.server.disconnect(sid, namespace='/')
-                conexoes.pop(sid, None)
-
-    return guard, aceitar_conexao, desligar_conexao, limpar_conexoes, usuario_atual, csrf_valido
+        click.echo('Senha alterada e sessões revogadas.')
+    return usuario_atual, csrf_valido

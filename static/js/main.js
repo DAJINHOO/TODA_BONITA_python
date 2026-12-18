@@ -6,7 +6,6 @@ import { state } from './state.js';
 import { LS_MIN_KEY } from './config.js';
 import { inicializarEstoque } from './db/estoque.repo.js';
 import { substituirDados, dbPut, dbDelete } from './db/indexeddb.js';
-import { socket } from './socket.js';
 import { registrarEventos } from './events.js';
 
 import * as navegacao from './ui/navegacao.js';
@@ -101,50 +100,6 @@ async function sincronizarViaHttp() {
   } catch (e) {
     console.warn('[http sync] falha ao buscar estado:', e);
   }
-}
-
-function registrarListenersSocket() {
-  socket.on('connect', () => {
-    console.log('[socket] conectado — id:', socket.id);
-  });
-
-  socket.on('disconnect', (reason) => {
-    console.warn('[socket] desconectado:', reason);
-  });
-
-  socket.on('sync_inicial', ({ estoque, vendas }) => {
-    enfileirarAtualizacao(async () => {
-      await substituirDados(vendas || [], estoque || []);
-      await rerenderizarTudo();
-    });
-  });
-
-  socket.on('venda_registrada', ({ venda, estoqueAtualizado }) => {
-    enfileirarAtualizacao(async () => {
-      if (venda) await dbPut('vendas', venda);
-      if (estoqueAtualizado) await dbPut('estoque', estoqueAtualizado);
-      await rerenderizarTudo();
-    });
-  });
-
-  socket.on('venda_removida', ({ id, estoqueAtualizado }) => {
-    enfileirarAtualizacao(async () => {
-      if (id) await dbDelete('vendas', id);
-      if (estoqueAtualizado) await dbPut('estoque', estoqueAtualizado);
-      await rerenderizarTudo();
-    });
-  });
-
-  socket.on('estoque_atualizado', ({ itens }) => {
-    enfileirarAtualizacao(async () => {
-      for (const e of (itens || [])) await dbPut('estoque', e);
-      await estoqueUI.renderEstoque();
-    });
-  });
-
-  socket.on('erro', ({ mensagem }) => {
-    alert('❌ Erro do servidor: ' + mensagem);
-  });
 }
 
 /* ---- Inicialização ---- */

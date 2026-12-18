@@ -21,8 +21,7 @@ import { TAMANHOS, METODOS_PAGAMENTO } from '../config.js';
 import { calcularTotais, calcularTaxaComposta, descricaoComposicao } from './calculos.js';
 import { getTaxaImpostoDaVenda, setUltimaTaxaImposto } from './imposto.js';
 import { getEstoque, ajustarEstoque } from '../db/estoque.repo.js';
-import { dbPut, dbGet, dbDelete } from '../db/indexeddb.js';   // ← dbAdd → dbPut
-import { socket } from '../socket.js';                          // ← NOVO
+import { dbPut, dbGet, dbDelete } from '../db/indexeddb.js';   // ← dbAdd → dbPut                        // ← NOVO
 import { num2, fmtKg } from '../utils/format.js';
 import { renderPainelHoje, atualizarInfoHoje } from '../ui/painel.js';
 import { mostrarTela } from '../ui/navegacao.js';

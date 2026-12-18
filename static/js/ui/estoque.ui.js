@@ -2,7 +2,6 @@ import { ehAdmin, enviarEvento } from '../auth.js';
 /* =========================================================
    UI — aba Estoque
    ========================================================= */
-import { socket } from '../socket.js';
 import { state } from '../state.js';
 import { PRODUTOS } from '../config.js';
 import { estoqueChave, getAllEstoqueMap, setEstoque } from '../db/estoque.repo.js';

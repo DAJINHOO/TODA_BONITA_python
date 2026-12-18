@@ -5,7 +5,6 @@ import os
 import uuid
 from pathlib import Path
 from flask import Flask, send_file, request, jsonify
-from flask_socketio import SocketIO, emit
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from models import db, Produto, Estoque, Venda
@@ -25,7 +24,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///toda_bonita.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
-socketio = SocketIO(app, async_mode='threading')
+
 
 
 # Ativa WAL no SQLite para permitir leitura e escrita simultâneas (PC + Celular)
@@ -37,20 +36,8 @@ def _configurar_sqlite_wal(dbapi_connection, connection_record):
     cursor.execute('PRAGMA busy_timeout=30000;')
     cursor.close()
 
-
 from auth import instalar_auth
-socket_guard, aceitar_conexao, desligar_conexao, limpar_conexoes, usuario_atual, csrf_valido = instalar_auth(app, socketio)
-
-
-def _emitir_async(evento, payload):
-    """Envia broadcast via Socket.IO em background sem travar a resposta HTTP."""
-    def _enviar():
-        try:
-            socketio.emit(evento, payload)
-        except Exception as e:
-            print(f'[erro emit {evento}] {e}')
-    socketio.start_background_task(_enviar)
-
+usuario_atual, csrf_valido = instalar_auth(app)
 
 # ---------------------------------------------------------------- HTTP PÁGINA
 @app.route('/')
@@ -155,10 +142,10 @@ def _executar_registrar_venda(data, vendedor=None):
     est.kg -= data['kg']
 
     db.session.commit()
-    limpar_conexoes()
+
 
     payload = {'venda': venda.to_dict(), 'estoqueAtualizado': est.to_dict()}
-    _emitir_async('venda_registrada', payload)
+
     return {'ok': True, **payload}
 
 
@@ -178,10 +165,10 @@ def _executar_remover_venda(data):
 
     db.session.delete(venda)
     db.session.commit()
-    limpar_conexoes()
+
 
     est_dict = est.to_dict() if est else None
-    _emitir_async('venda_removida', {'id': vid, 'estoqueAtualizado': est_dict})
+
     return {'ok': True, 'id': vid, 'estoqueAtualizado': est_dict}
 
 
@@ -215,10 +202,6 @@ def _executar_salvar_estoque(data):
         if e:
             atualizados.append(e.to_dict())
 
-    limpar_conexoes()
-    _emitir_async('estoque_atualizado', {'itens': atualizados})
-    return {'ok': True, 'itens': atualizados}
-
 
 def _executar_restaurar_backup(data):
     vendas = (data or {}).get('vendas') or []
@@ -248,10 +231,9 @@ def _executar_restaurar_backup(data):
         db.session.merge(_venda_para_modelo(v))
 
     db.session.commit()
-    limpar_conexoes()
+
     estado = _estado_completo()
-    _emitir_async('sync_inicial', estado)
-    return {'ok': True, **estado}
+
 
 
 def _executar_obter_backup():
@@ -301,37 +283,7 @@ def api_operacao(acao):
         return jsonify(ok=False, mensagem='Não foi possível gravar a operação.'), 500
 
 
-# ---------------------------------------------------------------- WEBSOCKET (TEMPO REAL)
-@socketio.on('connect')
-def on_connect(auth=None):
-    if not aceitar_conexao(auth):
-        return False
-    print('[socket] cliente conectado')
-    emit('sync_inicial', _estado_completo())
 
-
-@socketio.on('disconnect')
-def on_disconnect(reason=None):
-    desligar_conexao()
-    print('[socket] cliente desconectado')
-
-
-@socketio.on('registrar_venda')
-@socket_guard(admin=False)
-def on_registrar_venda(data):
-    try:
-        return _executar_registrar_venda(data)
-    except ValueError as e:
-        db.session.rollback()
-        return {'ok': False, 'mensagem': str(e)}
-    except Exception as e:
-        db.session.rollback()
-        print(f'[erro registrar_venda] {e}')
-        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
-
-
-@socketio.on('remover_venda')
-@socket_guard(admin=True)
 def on_remover_venda(data):
     try:
         return _executar_remover_venda(data)
@@ -343,9 +295,6 @@ def on_remover_venda(data):
         print(f'[erro remover_venda] {e}')
         return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
 
-
-@socketio.on('salvar_estoque')
-@socket_guard(admin=True)
 def on_salvar_estoque(data):
     try:
         return _executar_salvar_estoque(data)
@@ -357,9 +306,6 @@ def on_salvar_estoque(data):
         print(f'[erro salvar_estoque] {e}')
         return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
 
-
-@socketio.on('restaurar_backup')
-@socket_guard(admin=True)
 def on_restaurar_backup(data):
     try:
         return _executar_restaurar_backup(data)
@@ -371,9 +317,6 @@ def on_restaurar_backup(data):
         print(f'[erro restaurar_backup] {e}')
         return {'ok': False, 'mensagem': 'Não foi possível restaurar o backup.'}
 
-
-@socketio.on('obter_backup')
-@socket_guard(admin=True)
 def on_obter_backup(data):
     return _executar_obter_backup()
 
@@ -389,4 +332,4 @@ if __name__ == '__main__':
         db.create_all()
         seed_inicial()
     print('\n=== Abre no browser: http://localhost:5000/ ===')
-    socketio.run(app, host='127.0.0.1', port=5000, debug=False, allow_unsafe_werkzeug=True)
+    app.run(host='127.0.0.1', port=5000, debug=False)

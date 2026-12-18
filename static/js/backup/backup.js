@@ -2,7 +2,6 @@ import { ehAdmin, enviarEvento } from '../auth.js';
 /* =========================================================
    BACKUP — exportar/restaurar via JSON
    ========================================================= */
-import { socket } from '../socket.js';
 import { dbGetAll, getDB } from '../db/indexeddb.js';
 import { BACKUP_APP, BACKUP_VERSION, LS_BACKUP_KEY } from '../config.js';
 

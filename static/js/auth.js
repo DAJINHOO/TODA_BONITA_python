@@ -1,4 +1,3 @@
-import { socket } from './socket.js';
 import { limparDados } from './db/indexeddb.js';
 
 let conta = null;
@@ -14,7 +13,6 @@ export function ehAdmin() { return conta?.perfil === 'administrador'; }
 export async function encerrarLocal(notificar = true) {
   if (encerrando) return;
   encerrando = true;
-  socket.disconnect();
   if (notificar) canal?.postMessage('logout');
   try {
     await Promise.race([
@@ -39,13 +37,9 @@ export async function iniciarAuth() {
   document.getElementById('usuarioAtual').textContent = `${conta.login} · ${conta.perfil}`;
   document.querySelectorAll('[data-admin]').forEach(el => { el.hidden = !ehAdmin(); });
 
-  socket.auth = { csrf: conta.csrf };
-  socket.on('sessao_encerrada', () => encerrarLocal());
-  socket.on('connect_error', verificarSessao);
 
   document.getElementById('btnSair').addEventListener('click', async () => {
     try {
-      socket.disconnect();
       const r = await fetch('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': conta.csrf } });
       if (!r.ok && r.status !== 401) throw new Error('Não foi possível encerrar a sessão no servidor.');
     } catch (e) {
