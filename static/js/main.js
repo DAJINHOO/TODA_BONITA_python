@@ -5,7 +5,6 @@ import { iniciarAuth, sessaoEncerrando } from './auth.js';
 import { state } from './state.js';
 import { LS_MIN_KEY } from './config.js';
 import { inicializarEstoque } from './db/estoque.repo.js';
-import { substituirDados, dbPut, dbDelete } from './db/indexeddb.js';
 import { registrarEventos } from './events.js';
 
 import * as navegacao from './ui/navegacao.js';
@@ -68,20 +67,39 @@ function enfileirarAtualizacao(tratar) {
   return filaAtualizacao;
 }
 
+function aplicarSnapshotEmMemoria(vendas, estoqueLista) {
+  state.vendas = Array.isArray(vendas) ? vendas : [];
+  const mapa = {};
+  for (const e of (estoqueLista || [])) {
+    if (e?.chave) mapa[e.chave] = e;
+  }
+  state.estoque = mapa;
+}
+
 window.aplicarResultadoOperacao = async (evento, resposta) => {
   if (evento === 'registrar_venda') {
-    if (resposta.venda) await dbPut('vendas', resposta.venda);
-    if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
+    if (resposta.venda) {
+      state.vendas = [resposta.venda, ...state.vendas.filter(v => v.id !== resposta.venda.id)];
+    }
+    if (resposta.estoqueAtualizado?.chave) {
+      state.estoque[resposta.estoqueAtualizado.chave] = resposta.estoqueAtualizado;
+    }
     await rerenderizarTudo();
   } else if (evento === 'remover_venda') {
-    if (resposta.id) await dbDelete('vendas', resposta.id);
-    if (resposta.estoqueAtualizado) await dbPut('estoque', resposta.estoqueAtualizado);
+    if (resposta.id) {
+      state.vendas = state.vendas.filter(v => v.id !== resposta.id);
+    }
+    if (resposta.estoqueAtualizado?.chave) {
+      state.estoque[resposta.estoqueAtualizado.chave] = resposta.estoqueAtualizado;
+    }
     await rerenderizarTudo();
   } else if (evento === 'salvar_estoque') {
-    for (const e of (resposta.itens || [])) await dbPut('estoque', e);
+    for (const e of (resposta.itens || [])) {
+      if (e?.chave) state.estoque[e.chave] = e;
+    }
     await estoqueUI.renderEstoque();
   } else if (evento === 'restaurar_backup') {
-    await substituirDados(resposta.vendas || [], resposta.estoque || []);
+    aplicarSnapshotEmMemoria(resposta.vendas, resposta.estoque);
     await rerenderizarTudo();
   }
 };
@@ -94,7 +112,7 @@ async function sincronizarViaHttp() {
     const dados = await r.json();
     if (!dados?.ok) return;
     await enfileirarAtualizacao(async () => {
-      await substituirDados(dados.vendas || [], dados.estoque || []);
+      aplicarSnapshotEmMemoria(dados.vendas, dados.estoque);
       await rerenderizarTudo();
     });
   } catch (e) {

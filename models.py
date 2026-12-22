@@ -1,17 +1,27 @@
 """
-Modelos SQLAlchemy — espelham 1:1 o esquema do IndexedDB do frontend.
+Modelos SQLAlchemy — suporte a multi-lojas.
 """
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 
 
+class Loja(db.Model):
+    __tablename__ = 'lojas'
+    id    = db.Column(db.Integer, primary_key=True)
+    nome  = db.Column(db.String(100), nullable=False)
+    ativo = db.Column(db.Boolean, nullable=False, default=True)
+
+    def to_dict(self):
+        return {'id': self.id, 'nome': self.nome, 'ativo': self.ativo}
+
+
 class Produto(db.Model):
     __tablename__ = 'produtos'
-    id            = db.Column(db.Integer, primary_key=True)
-    nome          = db.Column(db.String(100), nullable=False)
-    emoji         = db.Column(db.String(16))
-    comprimentos  = db.Column(db.JSON, nullable=False)
+    id           = db.Column(db.Integer, primary_key=True)
+    nome         = db.Column(db.String(100), nullable=False)
+    emoji        = db.Column(db.String(16))
+    comprimentos = db.Column(db.JSON, nullable=False)
 
     def to_dict(self):
         return {'id': self.id, 'nome': self.nome,
@@ -19,17 +29,24 @@ class Produto(db.Model):
 
 
 class Estoque(db.Model):
-    """Chave composta 'matId_tamIdx' — ex: '3_1'."""
+    """Chave composta 'lojaId_matId_tamIdx' — ex: '1_3_1'."""
     __tablename__ = 'estoque'
-    chave        = db.Column(db.String(20), primary_key=True)
-    material_id  = db.Column(db.Integer, nullable=False)
-    tamanho_idx  = db.Column(db.Integer, nullable=False)
-    kg           = db.Column(db.Float, nullable=False, default=0)
-    custo        = db.Column(db.Float, nullable=False, default=0)
+    chave       = db.Column(db.String(30), primary_key=True)
+    loja_id     = db.Column(db.Integer, db.ForeignKey('lojas.id'), nullable=False, default=1, index=True)
+    material_id = db.Column(db.Integer, nullable=False)
+    tamanho_idx = db.Column(db.Integer, nullable=False)
+    kg          = db.Column(db.Float, nullable=False, default=0)
+    custo       = db.Column(db.Float, nullable=False, default=0)
 
     def to_dict(self):
-        return {'chave': self.chave, 'materialId': self.material_id,
-                'tamanhoIdx': self.tamanho_idx, 'kg': self.kg, 'custo': self.custo}
+        return {
+            'chave': self.chave,
+            'lojaId': self.loja_id,
+            'materialId': self.material_id,
+            'tamanhoIdx': self.tamanho_idx,
+            'kg': self.kg,
+            'custo': self.custo,
+        }
 
 
 class Venda(db.Model):
@@ -37,6 +54,7 @@ class Venda(db.Model):
     __tablename__ = 'vendas'
     id                         = db.Column(db.String(36), primary_key=True)
     data                       = db.Column(db.BigInteger, nullable=False, index=True)
+    loja_id                    = db.Column(db.Integer, db.ForeignKey('lojas.id'), nullable=False, default=1, index=True)
     vendedor                   = db.Column(db.String(80))
     material_id                = db.Column(db.Integer)
     material                   = db.Column(db.String(100))
@@ -61,7 +79,8 @@ class Venda(db.Model):
 
     def to_dict(self):
         return {
-            'id': self.id, 'data': self.data,'vendedor': self.vendedor,
+            'id': self.id, 'data': self.data,
+            'lojaId': self.loja_id, 'vendedor': self.vendedor,
             'materialId': self.material_id, 'material': self.material,
             'tamanhoIdx': self.tamanho_idx, 'tamanho': self.tamanho,
             'comprimento': self.comprimento, 'gramas': self.gramas, 'kg': self.kg,
@@ -84,6 +103,7 @@ class Usuario(db.Model):
     senha_hash = db.Column(db.String(255), nullable=False)
     perfil     = db.Column(db.String(20), nullable=False)
     ativo      = db.Column(db.Boolean, nullable=False, default=True)
+    loja_id    = db.Column(db.Integer, db.ForeignKey('lojas.id'), nullable=False, default=1)
 
 
 class SessaoLogin(db.Model):

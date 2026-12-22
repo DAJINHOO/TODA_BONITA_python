@@ -1,5 +1,5 @@
 /* =========================================================
-   ESTADO — compartilhado entre módulos
+   ESTADO — compartilhado entre módulos (fonte em memória)
    ========================================================= */
 export const state = {
   materialSel: null,
@@ -10,6 +10,9 @@ export const state = {
   vendedorAtual: 'todos',
   modoEdicaoEstoque: false,
   painelMinimizado: false,
-  // Divisão de pagamento combinado (percentuais por id de método)
+  // Dados sincronizados diretamente do servidor (SQLite)
+  vendas: [],
+  estoque: {},
+  // Divisão de pagamento combinado (valores em R$ ou percentuais por id de método)
   composicao: { avista: 0, pix: 0, debito: 0, credito: 0 }
 };

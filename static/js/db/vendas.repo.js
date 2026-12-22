@@ -1,11 +1,10 @@
 /* =========================================================
-   REPOSITÓRIO — vendas
+   REPOSITÓRIO — vendas (em memória)
    ========================================================= */
-import { dbGetAll } from './indexeddb.js';
+import { state } from '../state.js';
 
 export async function getVendas() {
-  const todas = await dbGetAll('vendas');
-  return todas.sort((a, b) => b.data - a.data);
+  return [...state.vendas].sort((a, b) => b.data - a.data);
 }
 
 export function filtrarPorPeriodo(vendas, periodo) {

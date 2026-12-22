@@ -1,5 +1,5 @@
 """
-Servidor Flask + API REST Híbrida + WebSocket para o sistema TODA BONITA.
+Servidor Flask + API REST Híbrida para o sistema TODA BONITA.
 """
 import os
 import uuid
@@ -7,7 +7,7 @@ from pathlib import Path
 from flask import Flask, send_file, request, jsonify
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
-from models import db, Produto, Estoque, Venda
+from models import db, Loja,Produto, Estoque, Venda
 from seed import seed_inicial
 
 # Carrega automaticamente o .env antes de iniciar a autenticação
@@ -36,6 +36,7 @@ def _configurar_sqlite_wal(dbapi_connection, connection_record):
     cursor.execute('PRAGMA busy_timeout=30000;')
     cursor.close()
 
+
 from auth import instalar_auth
 usuario_atual, csrf_valido = instalar_auth(app)
 
@@ -59,6 +60,11 @@ def index():
 
 
 # ---------------------------------------------------------------- HELPERS DE NEGÓCIO
+
+def _chave_estoque(loja_id, material_id, tamanho_idx):
+    return f"{loja_id}_{material_id}_{tamanho_idx}"
+
+
 def _validar_venda(data):
     """Devolve string de erro ou None."""
     if not isinstance(data, dict):
@@ -77,11 +83,12 @@ def _validar_venda(data):
     return None
 
 
-def _venda_para_modelo(data, vendedor =None):
+def _venda_para_modelo(data, vendedor =None,loja_id=1):
     """Converte payload JSON (camelCase) para Venda (snake_case)."""
     vid = data['id'] if isinstance(data['id'], str) else str(uuid.uuid4())
     return Venda(
         id=vid,
+        loja_id=loja_id or data.get('lojaId') or 1,
         vendedor=vendedor or data.get('vendedor'),
         data=int(data['data']),
         material_id=data.get('materialId'),
@@ -107,16 +114,21 @@ def _venda_para_modelo(data, vendedor =None):
     )
 
 
-def _estado_completo():
-    """Snapshot completo do banco para sincronização."""
+def _estado_completo(usuario=None):
+    q_est = Estoque.query
+    q_ven = Venda.query
+    if usuario and usuario.perfil != 'administrador':
+        q_est = q_est.filter_by(loja_id=usuario.loja_id)
+        q_ven = q_ven.filter_by(loja_id=usuario.loja_id)
     return {
+        'lojas':    [l.to_dict() for l in Loja.query.filter_by(ativo=True).order_by(Loja.id).all()],
         'produtos': [p.to_dict() for p in Produto.query.order_by(Produto.id).all()],
-        'estoque':  [e.to_dict() for e in Estoque.query.all()],
-        'vendas':   [v.to_dict() for v in Venda.query.order_by(Venda.data.desc()).all()],
+        'estoque':  [e.to_dict() for e in q_est.all()],
+        'vendas':   [v.to_dict() for v in q_ven.order_by(Venda.data.desc()).all()],
     }
 
-
-def _executar_registrar_venda(data, vendedor=None):
+def _executar_registrar_venda(data, vendedor=None, loja_id=1):
+    
     erro = _validar_venda(data)
     if erro:
         raise ValueError(erro)
@@ -125,14 +137,15 @@ def _executar_registrar_venda(data, vendedor=None):
     if existente:
         raise ValueError('Venda já registrada. Atualize a tela antes de tentar novamente.')
 
-    venda = _venda_para_modelo(data,vendedor=vendedor)
+    venda = _venda_para_modelo(data,vendedor=vendedor,loja_id=loja_id)
     db.session.merge(venda)
 
-    chave = f"{data['materialId']}_{data['tamanhoIdx']}"
+    chave = _chave_estoque(loja_id, data['materialId'], data['tamanhoIdx'])
     est = db.session.get(Estoque, chave)
     if est is None:
         est = Estoque(
             chave=chave,
+            loja_id=loja_id,
             material_id=data['materialId'],
             tamanho_idx=data['tamanhoIdx'],
             kg=0,
@@ -158,7 +171,7 @@ def _executar_remover_venda(data):
     if venda is None:
         raise ValueError('Venda não encontrada.')
 
-    chave = f"{venda.material_id}_{venda.tamanho_idx}"
+    chave = _chave_estoque(venda.loja_id, venda.material_id, venda.tamanho_idx)
     est = db.session.get(Estoque, chave)
     if est is not None:
         est.kg += venda.kg
@@ -172,12 +185,13 @@ def _executar_remover_venda(data):
     return {'ok': True, 'id': vid, 'estoqueAtualizado': est_dict}
 
 
-def _executar_salvar_estoque(data):
+def _executar_salvar_estoque(data, loja_id_padrao=1):
     itens = (data or {}).get('itens') or []
     if not isinstance(itens, list):
         raise ValueError('itens inválidos')
 
     for item in itens:
+        loja_id = int(item.get('lojaId') or loja_id_padrao)
         chave = item.get('chave')
         if not chave:
             continue
@@ -185,6 +199,7 @@ def _executar_salvar_estoque(data):
         if est is None:
             est = Estoque(
                 chave=chave,
+                loja_id=loja_id,
                 material_id=item.get('materialId'),
                 tamanho_idx=item.get('tamanhoIdx'),
                 kg=0,
@@ -201,6 +216,7 @@ def _executar_salvar_estoque(data):
         e = db.session.get(Estoque, item.get('chave'))
         if e:
             atualizados.append(e.to_dict())
+    return {'ok': True, 'itens': atualizados}
 
 
 def _executar_restaurar_backup(data):
@@ -233,8 +249,7 @@ def _executar_restaurar_backup(data):
     db.session.commit()
 
     estado = _estado_completo()
-
-
+    return {'ok': True, **estado}
 
 def _executar_obter_backup():
     estado = _estado_completo()
@@ -247,8 +262,8 @@ ACOES_ADMIN = {'remover_venda', 'salvar_estoque', 'restaurar_backup', 'obter_bac
 
 @app.get('/api/estado')
 def api_estado():
-    usuario_atual()
-    return jsonify(ok=True, **_estado_completo())
+    usuario = usuario_atual()
+    return jsonify(ok=True, **_estado_completo(usuario))
 
 
 @app.post('/api/operacao/<acao>')
@@ -264,11 +279,11 @@ def api_operacao(acao):
 
     try:
         if acao == 'registrar_venda':
-            return jsonify(_executar_registrar_venda(data, vendedor=usuario.login))
+            return jsonify(_executar_registrar_venda(data, vendedor=usuario.login, loja_id=usuario.loja_id))
         if acao == 'remover_venda':
             return jsonify(_executar_remover_venda(data))
         if acao == 'salvar_estoque':
-            return jsonify(_executar_salvar_estoque(data))
+            return jsonify(_executar_salvar_estoque(data, loja_id_padrao=usuario.loja_id))
         if acao == 'restaurar_backup':
             return jsonify(_executar_restaurar_backup(data))
         if acao == 'obter_backup':
@@ -283,42 +298,6 @@ def api_operacao(acao):
         return jsonify(ok=False, mensagem='Não foi possível gravar a operação.'), 500
 
 
-
-def on_remover_venda(data):
-    try:
-        return _executar_remover_venda(data)
-    except ValueError as e:
-        db.session.rollback()
-        return {'ok': False, 'mensagem': str(e)}
-    except Exception as e:
-        db.session.rollback()
-        print(f'[erro remover_venda] {e}')
-        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
-
-def on_salvar_estoque(data):
-    try:
-        return _executar_salvar_estoque(data)
-    except ValueError as e:
-        db.session.rollback()
-        return {'ok': False, 'mensagem': str(e)}
-    except Exception as e:
-        db.session.rollback()
-        print(f'[erro salvar_estoque] {e}')
-        return {'ok': False, 'mensagem': 'Não foi possível gravar a operação.'}
-
-def on_restaurar_backup(data):
-    try:
-        return _executar_restaurar_backup(data)
-    except ValueError as e:
-        db.session.rollback()
-        return {'ok': False, 'mensagem': str(e)}
-    except Exception as e:
-        db.session.rollback()
-        print(f'[erro restaurar_backup] {e}')
-        return {'ok': False, 'mensagem': 'Não foi possível restaurar o backup.'}
-
-def on_obter_backup(data):
-    return _executar_obter_backup()
 
 
 with app.app_context():

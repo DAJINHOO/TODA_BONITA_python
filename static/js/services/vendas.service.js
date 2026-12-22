@@ -20,8 +20,7 @@ import { state } from '../state.js';
 import { TAMANHOS, METODOS_PAGAMENTO } from '../config.js';
 import { calcularTotais, calcularTaxaComposta, descricaoComposicao } from './calculos.js';
 import { getTaxaImpostoDaVenda, setUltimaTaxaImposto } from './imposto.js';
-import { getEstoque, ajustarEstoque } from '../db/estoque.repo.js';
-import { dbPut, dbGet, dbDelete } from '../db/indexeddb.js';   // ← dbAdd → dbPut                        // ← NOVO
+import { getEstoque } from '../db/estoque.repo.js';                // ← NOVO
 import { num2, fmtKg } from '../utils/format.js';
 import { renderPainelHoje, atualizarInfoHoje } from '../ui/painel.js';
 import { mostrarTela } from '../ui/navegacao.js';
@@ -128,8 +127,8 @@ export async function registrarVenda() {
 
 
 export async function removerVenda(id) {
+  const venda = state.vendas.find(v => v.id === id);
   if (!ehAdmin()) return;
-  const venda = await dbGet('vendas', id);
   if (!venda) return;
   if (!confirm(`Remover esta venda?\n\n${venda.material} — ${venda.tamanho}\n${fmtKg(venda.kg)} kg\n\nO estoque será devolvido.`)) return;
 

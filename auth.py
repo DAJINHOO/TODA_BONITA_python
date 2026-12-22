@@ -103,8 +103,7 @@ def instalar_auth(app):
     @app.get('/auth/me')
     def minha_conta():
         usuario = usuario_atual()
-        return jsonify(login=usuario.login, perfil=usuario.perfil, csrf=csrf())
-
+        return jsonify(login=usuario.login, perfil=usuario.perfil, lojaId=usuario.loja_id, csrf=csrf())
     @app.post('/auth/logout')
     def logout():
         if not csrf_valido(request.headers.get('X-CSRF-Token')):

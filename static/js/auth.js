@@ -1,5 +1,3 @@
-import { limparDados } from './db/indexeddb.js';
-
 let conta = null;
 let encerrando = false;
 
@@ -16,7 +14,6 @@ export async function encerrarLocal(notificar = true) {
   if (notificar) canal?.postMessage('logout');
   try {
     await Promise.race([
-      limparDados(),
       new Promise(r => setTimeout(r, 400))
     ]);
   } finally {
@@ -30,7 +27,6 @@ export async function iniciarAuth() {
   conta = await r.json();
 
   await Promise.race([
-    limparDados(),
     new Promise(r => setTimeout(r, 400))
   ]);
 
